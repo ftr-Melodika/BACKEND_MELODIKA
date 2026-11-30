@@ -156,6 +156,8 @@ const validarDatosMensajeGrupo = (req, res, next) => {
 };
 
 export {
+    rechazar,
+    tieneNul,
     validarGrupoId,
     validarDatosCrearGrupo,
     validarBusquedaGrupos,

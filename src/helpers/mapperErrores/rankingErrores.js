@@ -33,6 +33,22 @@ export function mapRankingError(error) {
             mensajeUsuario = "Este grupo todavía no tiene un ranking. Invitá al grupo para crearlo.";
             codigoEstado = status.NOT_FOUND;
             break;
+        case "Solo quien creó el ranking puede hacer esto":
+            mensajeUsuario = "Solo quien creó el ranking puede hacer esto.";
+            codigoEstado = status.FORBIDDEN;
+            break;
+        case "Solicitud no encontrada":
+            mensajeUsuario = "Esa solicitud ya no está pendiente.";
+            codigoEstado = status.NOT_FOUND;
+            break;
+        case "Participante no encontrado":
+            mensajeUsuario = "Esa persona no está en el ranking.";
+            codigoEstado = status.NOT_FOUND;
+            break;
+        case "No podés sacarte a vos mismo del ranking":
+            mensajeUsuario = "No podés sacarte a vos mismo. Para irte, usá \"Salir del ranking\".";
+            codigoEstado = status.BAD_REQUEST;
+            break;
         default:
             mensajeUsuario = codigoEstado >= 500
                 ? "Hubo un error interno en el servidor"

@@ -1,4 +1,6 @@
 import { pool } from '../database/db.js';
+import { enTransaccion } from '../database/enTransaccion.js';
+import { retirarDeRanking } from './retiroRanking.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
 
@@ -176,12 +178,16 @@ class GrupoRepository {
         }
     }
 
+    // Salir del grupo también saca del ranking del grupo (con traspaso o borrado si hace falta)
     async quitarMiembro(grupoId, perfilId) {
         try {
-            await pool.query(
-                'DELETE FROM chat_participantes WHERE chat_id = $1 AND perfil_id = $2',
-                [grupoId, perfilId]
-            );
+            await enTransaccion(async (client) => {
+                await client.query(
+                    'DELETE FROM chat_participantes WHERE chat_id = $1 AND perfil_id = $2',
+                    [grupoId, perfilId]
+                );
+                await retirarDeRanking(client, grupoId, perfilId);
+            });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);
         }

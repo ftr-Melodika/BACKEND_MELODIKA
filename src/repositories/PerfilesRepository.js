@@ -1,4 +1,6 @@
 import { pool } from '../database/db.js';
+import { enTransaccion } from '../database/enTransaccion.js';
+import { retirarDeRanking } from './retiroRanking.js';
 import Perfil from '../entities/Perfiles.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
@@ -138,21 +140,31 @@ class PerfilRepository {
         }
     }
 
-    // Realiza un borrado lógico del perfil
+    // Realiza un borrado lógico del perfil. Los rankings que creó pasan a otra persona.
     async eliminarPerfil(perfilId, cuentaId) {
         try {
             const query = `
-                UPDATE perfiles 
+                UPDATE perfiles
                 SET activo = false
                 WHERE id = $1 AND cuenta_id = $2 AND activo = true
                 RETURNING id;
             `;
-            
-            const resultado = await pool.query(query, [perfilId, cuentaId]);
-            
-            // Si rowCount > 0 significa que encontró el perfil y lo actualizó.
-            // Si es 0, significa que el perfil no existía, ya estaba borrado o es de otra cuenta.
-            return resultado.rowCount > 0;
+
+            return await enTransaccion(async (client) => {
+                const resultado = await client.query(query, [perfilId, cuentaId]);
+
+                // Si rowCount es 0, el perfil no existía, ya estaba borrado o es de otra cuenta.
+                if (resultado.rowCount === 0) return false;
+
+                const creados = await client.query(
+                    'SELECT chat_id FROM grupo_rankings WHERE creador_id = $1 ORDER BY chat_id',
+                    [perfilId]
+                );
+                for (const { chat_id: grupoId } of creados.rows) {
+                    await retirarDeRanking(client, grupoId, perfilId);
+                }
+                return true;
+            });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.ELIMINAR_PERFIL);
         }

@@ -5,6 +5,7 @@ import verificarToken from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
 import { validarIdPerfil } from "../middlewares/validadores/validarDatosPerfil.js";
 import { validarGrupoId } from "../middlewares/validadores/validarDatosGrupo.js";
+import { validarEdicionRanking, validarSolicitanteId, validarParticipanteId } from "../middlewares/validadores/validarDatosRanking.js";
 
 const router = Router();
 
@@ -53,13 +54,84 @@ router.post("/:id/grupos/:grupoId/ranking", verificarToken, validarIdPerfil, val
 router.post("/:id/grupos/:grupoId/ranking/aceptar", verificarToken, validarIdPerfil, validarGrupoId, catchAsync(async (req, res) => {
 
     /* #swagger.tags = ['Rankings']
-       #swagger.summary = 'Aceptar la invitación y entrar al ranking del grupo' */
+       #swagger.summary = 'Aceptar la invitación: en un ranking público entra; en uno privado deja una solicitud pendiente' */
 
     const datos = await rankingService.aceptar(req.user.id, req.params.id, req.params.grupoId);
 
     return res.status(status.OK).json({
         success: true,
-        message: "Te sumaste al ranking.",
+        message: datos.unido ? "Te sumaste al ranking." : "Solicitud enviada. Falta que la acepte quien creó el ranking.",
+        data: datos
+    });
+}));
+
+router.patch("/:id/grupos/:grupoId/ranking", verificarToken, validarIdPerfil, validarGrupoId, validarEdicionRanking, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Rankings']
+       #swagger.summary = 'Editar nombre y privacidad (solo quien lo creó). Al pasar a público, las solicitudes pendientes entran'
+       #swagger.parameters['body'] = { in: 'body', schema: { nombre: 'Los más rápidos', esPrivado: true } } */
+
+    const datos = await rankingService.editar(req.user.id, req.params.id, req.params.grupoId, req.body);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Ranking actualizado.",
+        data: datos
+    });
+}));
+
+router.post("/:id/grupos/:grupoId/ranking/solicitudes/:solicitanteId/aceptar", verificarToken, validarIdPerfil, validarGrupoId, validarSolicitanteId, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Rankings']
+       #swagger.summary = 'Aceptar una solicitud para entrar al ranking (solo quien lo creó)' */
+
+    const datos = await rankingService.aceptarSolicitud(req.user.id, req.params.id, req.params.grupoId, req.params.solicitanteId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Solicitud aceptada.",
+        data: datos
+    });
+}));
+
+router.delete("/:id/grupos/:grupoId/ranking/solicitudes/:solicitanteId", verificarToken, validarIdPerfil, validarGrupoId, validarSolicitanteId, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Rankings']
+       #swagger.summary = 'Rechazar una solicitud (solo quien lo creó)' */
+
+    const datos = await rankingService.rechazarSolicitud(req.user.id, req.params.id, req.params.grupoId, req.params.solicitanteId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Solicitud rechazada.",
+        data: datos
+    });
+}));
+
+router.delete("/:id/grupos/:grupoId/ranking/participantes/:participanteId", verificarToken, validarIdPerfil, validarGrupoId, validarParticipanteId, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Rankings']
+       #swagger.summary = 'Sacar a un participante del ranking (solo quien lo creó)' */
+
+    const datos = await rankingService.sacarParticipante(req.user.id, req.params.id, req.params.grupoId, req.params.participanteId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Participante eliminado del ranking.",
+        data: datos
+    });
+}));
+
+router.delete("/:id/grupos/:grupoId/ranking", verificarToken, validarIdPerfil, validarGrupoId, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Rankings']
+       #swagger.summary = 'Borrar el ranking para todos (solo quien lo creó)' */
+
+    const datos = await rankingService.borrar(req.user.id, req.params.id, req.params.grupoId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Ranking borrado.",
         data: datos
     });
 }));

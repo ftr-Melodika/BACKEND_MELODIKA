@@ -9,26 +9,60 @@ const mismoPerfil = (a, b) => String(a).toLowerCase() === String(b).toLowerCase(
 
 const errorConEstado = (mensaje, codigoEstado) => Object.assign(new Error(mensaje), { status: codigoEstado });
 
+const errorSinRanking = () => errorConEstado("El grupo todavía no tiene un ranking", status.NOT_FOUND);
+
+const DETALLE_SIN_RANKING = {
+    activo: false,
+    unido: false,
+    participantes: [],
+    nombre: null,
+    esPrivado: false,
+    esCreador: false,
+    solicitudPendiente: false,
+    solicitudes: [],
+};
+
 class RankingService {
 
-    async _exigirRanking(grupoId) {
-        if (!await rankingRepository.existe(grupoId)) {
-            throw errorConEstado("El grupo todavía no tiene un ranking", status.NOT_FOUND);
+    // Toda acción sobre el ranking de un grupo exige perfil propio y ser miembro del grupo
+    async _validarAcceso(authId, perfilId, grupoId) {
+        await perfilService.validarAccesoPerfil(authId, perfilId);
+        await grupoService.exigirMembresia(grupoId, perfilId);
+    }
+
+    async _exigirCreador(authId, perfilId, grupoId) {
+        await this._validarAcceso(authId, perfilId, grupoId);
+        const ranking = await rankingRepository.obtener(grupoId, perfilId);
+        if (!ranking) {
+            throw errorSinRanking();
+        }
+        if (!mismoPerfil(ranking.creador_id, perfilId)) {
+            throw errorConEstado("Solo quien creó el ranking puede hacer esto", status.FORBIDDEN);
         }
     }
 
-    // activo: el grupo ya tiene ranking; unido: yo ya acepté
+    // activo: el grupo ya tiene ranking; unido: ya participo
     async _armarDetalle(grupoId, perfilId) {
-        if (!await rankingRepository.existe(grupoId)) {
-            return { activo: false, unido: false, participantes: [] };
+        const ranking = await rankingRepository.obtener(grupoId, perfilId);
+        if (!ranking) {
+            return DETALLE_SIN_RANKING;
         }
+        const esCreador = mismoPerfil(ranking.creador_id, perfilId);
         // Así nadie aparece con una racha que ya venció
         await perfilService.reiniciarRachasVencidas();
-        const participantes = await rankingRepository.listarParticipantes(grupoId);
+        const [participantes, solicitudes] = await Promise.all([
+            rankingRepository.listarParticipantes(grupoId),
+            esCreador ? rankingRepository.listarSolicitudes(grupoId) : [],
+        ]);
         return {
             activo: true,
             unido: participantes.some(p => mismoPerfil(p.id, perfilId)),
             participantes,
+            nombre: ranking.nombre,
+            esPrivado: ranking.es_privado,
+            esCreador,
+            solicitudPendiente: ranking.solicitud_pendiente,
+            solicitudes,
         };
     }
 
@@ -38,20 +72,19 @@ class RankingService {
         return filas.map(fila => ({
             grupoId: fila.grupo_id,
             grupoNombre: fila.grupo_nombre,
+            rankingNombre: fila.ranking_nombre,
             totalParticipantes: fila.total_participantes,
             miPosicion: fila.mi_posicion,
         }));
     }
 
     async obtenerRankingGrupo(authId, perfilId, grupoId) {
-        await perfilService.validarAccesoPerfil(authId, perfilId);
-        await grupoService.exigirMembresia(grupoId, perfilId);
+        await this._validarAcceso(authId, perfilId, grupoId);
         return this._armarDetalle(grupoId, perfilId);
     }
 
     async invitar(authId, perfilId, grupoId) {
-        await perfilService.validarAccesoPerfil(authId, perfilId);
-        await grupoService.exigirMembresia(grupoId, perfilId);
+        await this._validarAcceso(authId, perfilId, grupoId);
 
         if (!await rankingRepository.crearConInvitacion(grupoId, perfilId)) {
             throw errorConEstado("El grupo ya tiene un ranking", status.CONFLICT);
@@ -59,20 +92,59 @@ class RankingService {
         return this._armarDetalle(grupoId, perfilId);
     }
 
+    // Público: entra. Privado: queda la solicitud pendiente.
     async aceptar(authId, perfilId, grupoId) {
-        await perfilService.validarAccesoPerfil(authId, perfilId);
-        await grupoService.exigirMembresia(grupoId, perfilId);
-        await this._exigirRanking(grupoId);
+        await this._validarAcceso(authId, perfilId, grupoId);
 
-        await rankingRepository.agregarParticipante(grupoId, perfilId);
+        if (!await rankingRepository.entrarOSolicitar(grupoId, perfilId)) {
+            throw errorSinRanking();
+        }
         return this._armarDetalle(grupoId, perfilId);
     }
 
-    async salir(authId, perfilId, grupoId) {
-        await perfilService.validarAccesoPerfil(authId, perfilId);
-        await grupoService.exigirMembresia(grupoId, perfilId);
+    async editar(authId, perfilId, grupoId, cambios) {
+        await this._exigirCreador(authId, perfilId, grupoId);
+        await rankingRepository.actualizar(grupoId, cambios);
+        return this._armarDetalle(grupoId, perfilId);
+    }
 
-        await rankingRepository.quitarParticipante(grupoId, perfilId);
+    async aceptarSolicitud(authId, perfilId, grupoId, solicitanteId) {
+        await this._exigirCreador(authId, perfilId, grupoId);
+        if (!await rankingRepository.aceptarSolicitud(grupoId, solicitanteId)) {
+            throw errorConEstado("Solicitud no encontrada", status.NOT_FOUND);
+        }
+        return this._armarDetalle(grupoId, perfilId);
+    }
+
+    async rechazarSolicitud(authId, perfilId, grupoId, solicitanteId) {
+        await this._exigirCreador(authId, perfilId, grupoId);
+        if (!await rankingRepository.rechazarSolicitud(grupoId, solicitanteId)) {
+            throw errorConEstado("Solicitud no encontrada", status.NOT_FOUND);
+        }
+        return this._armarDetalle(grupoId, perfilId);
+    }
+
+    async sacarParticipante(authId, perfilId, grupoId, participanteId) {
+        await this._exigirCreador(authId, perfilId, grupoId);
+        if (mismoPerfil(participanteId, perfilId)) {
+            throw errorConEstado("No podés sacarte a vos mismo del ranking", status.BAD_REQUEST);
+        }
+        if (!await rankingRepository.quitarParticipante(grupoId, participanteId)) {
+            throw errorConEstado("Participante no encontrado", status.NOT_FOUND);
+        }
+        return this._armarDetalle(grupoId, perfilId);
+    }
+
+    async borrar(authId, perfilId, grupoId) {
+        await this._exigirCreador(authId, perfilId, grupoId);
+        await rankingRepository.borrar(grupoId);
+        return { grupoId, activo: false };
+    }
+
+    async salir(authId, perfilId, grupoId) {
+        await this._validarAcceso(authId, perfilId, grupoId);
+
+        await rankingRepository.salir(grupoId, perfilId);
         return { grupoId, unido: false };
     }
 }
