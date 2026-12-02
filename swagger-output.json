@@ -772,6 +772,142 @@
         }
       }
     },
+    "/api/perfiles/{id}/grupos/{grupoId}/mensajes/{mensajeId}/denuncia": {
+      "post": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Denunciar un mensaje del chat de un grupo (solo miembros, no el propio)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mensajeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DenunciaMensaje"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/bloqueados": {
+      "get": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Listar los perfiles que bloqueé",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/bloqueados/{otroId}": {
+      "put": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Bloquear un perfil: dejo de ver sus mensajes en los chats",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "otroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Desbloquear un perfil",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "otroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/perfiles/{id}/rankings": {
       "get": {
         "tags": [
@@ -856,14 +992,12 @@
             "description": ""
           }
         }
-      }
-    },
-    "/api/perfiles/{id}/grupos/{grupoId}/ranking/aceptar": {
-      "post": {
+      },
+      "patch": {
         "tags": [
           "Rankings"
         ],
-        "summary": "Aceptar la invitación y entrar al ranking del grupo",
+        "summary": "Editar nombre y privacidad (solo quien lo creó). Al pasar a público, las solicitudes pendientes entran",
         "description": "",
         "parameters": [
           {
@@ -876,6 +1010,222 @@
           },
           {
             "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nombre": {
+                  "type": "string",
+                  "example": "Los más rápidos"
+                },
+                "esPrivado": {
+                  "type": "boolean",
+                  "example": true
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "example": "any"
+                  },
+                  "esPrivado": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Rankings"
+        ],
+        "summary": "Borrar el ranking para todos (solo quien lo creó)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/grupos/{grupoId}/ranking/aceptar": {
+      "post": {
+        "tags": [
+          "Rankings"
+        ],
+        "summary": "Aceptar la invitación: en un ranking público entra; en uno privado deja una solicitud pendiente",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/grupos/{grupoId}/ranking/solicitudes/{solicitanteId}/aceptar": {
+      "post": {
+        "tags": [
+          "Rankings"
+        ],
+        "summary": "Aceptar una solicitud para entrar al ranking (solo quien lo creó)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "solicitanteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/grupos/{grupoId}/ranking/solicitudes/{solicitanteId}": {
+      "delete": {
+        "tags": [
+          "Rankings"
+        ],
+        "summary": "Rechazar una solicitud (solo quien lo creó)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "solicitanteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/grupos/{grupoId}/ranking/participantes/{participanteId}": {
+      "delete": {
+        "tags": [
+          "Rankings"
+        ],
+        "summary": "Sacar a un participante del ranking (solo quien lo creó)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "participanteId",
             "in": "path",
             "required": true,
             "schema": {
@@ -1650,6 +2000,22 @@
         },
         "required": [
           "contenido"
+        ]
+      },
+      "DenunciaMensaje": {
+        "type": "object",
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "example": "acoso"
+          },
+          "detalle": {
+            "type": "string",
+            "example": "Me insulta en cada mensaje"
+          }
+        },
+        "required": [
+          "motivo"
         ]
       },
       "MensajeContacto": {

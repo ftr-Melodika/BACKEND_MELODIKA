@@ -5,6 +5,7 @@ import { mapCancionError } from '../src/helpers/mapperErrores/cancionErrores.js'
 import { mapPerfilError } from '../src/helpers/mapperErrores/perfilErrores.js';
 import { mapRankingError } from '../src/helpers/mapperErrores/rankingErrores.js';
 import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError } from '../src/helpers/mapperErrores/cuentaErrores.js';
+import { mapModeracionError } from '../src/helpers/mapperErrores/moderacionErrores.js';
 import { traducirErrorDB } from '../src/helpers/mapperErrores/erroresComunes.js';
 
 test('errores comunes de la base: conexión caída, ID inválido, sin código conocido', () => {
@@ -57,4 +58,13 @@ test('eliminar cuenta y cambiar contraseña: faltante, incorrecta y sin contrase
     assert.equal(mapCambiarPasswordError(new Error('Contraseña incorrecta')).mensajeUsuario, 'La contraseña actual es incorrecta.');
     assert.equal(mapCambiarPasswordError(new Error('La cuenta no usa contraseña')).codigoEstado, 400);
     assert.equal(mapCambiarPasswordError(new Error('otra cosa')).codigoEstado, 500);
+});
+
+test('moderación: denuncia repetida, propia, bloquearse a sí mismo y perfil inexistente', () => {
+    assert.equal(mapModeracionError(new Error('Ya denunciaste este mensaje')).codigoEstado, 409);
+    assert.equal(mapModeracionError(new Error('No podés denunciar tu propio mensaje')).codigoEstado, 400);
+    assert.equal(mapModeracionError(new Error('No podés bloquearte a vos mismo')).codigoEstado, 400);
+    assert.equal(mapModeracionError(new Error('Mensaje no encontrado')).codigoEstado, 404);
+    assert.equal(mapModeracionError({ code: '23503', message: 'x' }).codigoEstado, 404);
+    assert.equal(mapModeracionError(new Error('No sos miembro de este grupo')).codigoEstado, 403);
 });

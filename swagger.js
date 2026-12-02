@@ -66,6 +66,10 @@ const doc = {
       MensajeGrupo: {
         $contenido: "Hola a todos!"
       },
+      DenunciaMensaje: {
+        $motivo: "acoso",
+        detalle: "Me insulta en cada mensaje"
+      },
       MensajeContacto: {
         $tipo: "feedback",
         categoria: "general",

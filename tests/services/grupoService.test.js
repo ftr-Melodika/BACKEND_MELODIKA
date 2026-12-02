@@ -202,12 +202,12 @@ test('listarMensajes: no miembro no puede leer', async () => {
 
 test('listarMensajes: recientes piden uno de más, devuelven en orden cronológico y marcan esMio', async () => {
     grupoFalso.obtenerPorId = async () => filaGrupo();
-    grupoFalso.listarMensajesRecientes = async (g, limite, antes) => {
-        llamadas.push(['recientes', g, limite, antes]);
+    grupoFalso.listarMensajesRecientes = async (g, limite, antes, lector) => {
+        llamadas.push(['recientes', g, limite, antes, lector]);
         return [mensajeFila(3, 'p1'), mensajeFila(2), mensajeFila(1)]; // de más nuevo a más viejo
     };
     const r = await servicio.listarMensajes('auth', 'P1', 'G1', { limite: 2 });
-    assert.deepEqual(llamadas.at(-1), ['recientes', 'G1', 3, undefined]);
+    assert.deepEqual(llamadas.at(-1), ['recientes', 'G1', 3, undefined, 'P1']);
     assert.deepEqual(r.mensajes.map(m => m.id), [2, 3]);
     assert.equal(r.hayMasAnteriores, true);
     assert.equal(r.mensajes[1].esMio, true);
@@ -239,13 +239,13 @@ test('listarMensajes: con "antes" valida que el mensaje exista en el grupo', asy
 test('listarMensajes: con "despues" trae los posteriores e indica si hay anteriores', async () => {
     grupoFalso.obtenerPorId = async () => filaGrupo();
     grupoFalso.existeMensaje = async () => true;
-    grupoFalso.listarMensajesPosteriores = async (g, limite, despues) => { llamadas.push(['post', g, limite, despues]); return [mensajeFila(5)]; };
-    grupoFalso.listarMensajesRecientes = async (g, limite, despues) => { llamadas.push(['ant', g, limite, despues]); return [mensajeFila(4)]; };
+    grupoFalso.listarMensajesPosteriores = async (g, limite, despues, lector) => { llamadas.push(['post', g, limite, despues, lector]); return [mensajeFila(5)]; };
+    grupoFalso.listarMensajesRecientes = async (g, limite, despues, lector) => { llamadas.push(['ant', g, limite, despues, lector]); return [mensajeFila(4)]; };
     const r = await servicio.listarMensajes('auth', 'P1', 'G1', { limite: 10, despues: 'M4' });
     assert.deepEqual(r.mensajes.map(m => m.id), [5]);
     assert.equal(r.hayMasAnteriores, true);
-    assert.deepEqual(llamadas.find(l => l[0] === 'post'), ['post', 'G1', 10, 'M4']);
-    assert.deepEqual(llamadas.find(l => l[0] === 'ant'), ['ant', 'G1', 1, 'M4']);
+    assert.deepEqual(llamadas.find(l => l[0] === 'post'), ['post', 'G1', 10, 'M4', 'P1']);
+    assert.deepEqual(llamadas.find(l => l[0] === 'ant'), ['ant', 'G1', 1, 'M4', 'P1']);
 });
 
 test('listarMensajes: "despues" con mensaje inexistente falla', async () => {

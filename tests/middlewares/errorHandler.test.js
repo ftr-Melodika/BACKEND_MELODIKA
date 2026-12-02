@@ -64,6 +64,13 @@ test('el ranking de un grupo usa el mapper de rankings, no el de grupos', () => 
     assert.equal(r.codigo, 409);
 });
 
+test('denunciar y bloquear usan el mapper de moderación, no el de grupos ni el de perfiles', () => {
+    const denuncia = manejar(err('Ya denunciaste este mensaje'), { url: '/api/perfiles/abc/grupos/g1/mensajes/m1/denuncia', method: 'POST' });
+    assert.equal(denuncia.codigo, 409);
+    const bloqueo = manejar(err('No podés bloquearte a vos mismo'), { url: '/api/perfiles/abc/bloqueados/abc', method: 'PUT' });
+    assert.equal(bloqueo.codigo, 400);
+});
+
 test('DELETE /api/cuentas/yo/algo distinto de password usa el mapper de eliminar cuenta', () => {
     const r = manejar(err('Falta la contraseña para confirmar'), { url: '/api/cuentas/yo', method: 'DELETE' });
     assert.equal(r.cuerpo.message, 'Ingresá tu contraseña para confirmar que querés eliminar la cuenta.');

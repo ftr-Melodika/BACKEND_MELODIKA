@@ -21,6 +21,12 @@ const TOTAL_MIEMBROS = `(
     WHERE cp.chat_id = c.id AND p.activo = true
 )`;
 
+// Quien bloqueó a alguien deja de ver sus mensajes. $N es el perfil que está leyendo.
+const SIN_BLOQUEADOS = (parametro) => `NOT EXISTS (
+    SELECT 1 FROM bloqueos b
+    WHERE b.bloqueador_id = ${parametro} AND b.bloqueado_id = m.remitente_id
+)`;
+
 const CAMPOS_MENSAJE = `
     m.id, m.tipo, m.contenido, m.created_at, m.remitente_id,
     p.nombre AS remitente_nombre, p.username AS remitente_username
@@ -44,7 +50,7 @@ class GrupoRepository {
                      SELECT m.contenido, m.created_at, p.nombre AS remitente_nombre
                      FROM mensajes m
                      LEFT JOIN perfiles p ON p.id = m.remitente_id
-                     WHERE m.chat_id = c.id
+                     WHERE m.chat_id = c.id AND ${SIN_BLOQUEADOS('$1')}
                      ORDER BY m.created_at DESC, m.id DESC
                      LIMIT 1
                  ) ultimo ON true
@@ -149,15 +155,20 @@ class GrupoRepository {
         }
     }
 
-    async listarMiembros(grupoId) {
+    // bloqueado: si quien consulta (perfilId) bloqueó a ese miembro
+    async listarMiembros(grupoId, perfilId) {
         try {
             const resultado = await pool.query(
-                `SELECT p.id, p.nombre, p.username, cp.rol
+                `SELECT p.id, p.nombre, p.username, cp.rol,
+                        EXISTS (
+                            SELECT 1 FROM bloqueos b
+                            WHERE b.bloqueador_id = $2 AND b.bloqueado_id = p.id
+                        ) AS bloqueado
                  FROM chat_participantes cp
                  JOIN perfiles p ON p.id = cp.perfil_id
                  WHERE cp.chat_id = $1 AND p.activo = true
                  ORDER BY p.nombre ASC, p.id ASC`,
-                [grupoId]
+                [grupoId, perfilId]
             );
             return resultado.rows;
         } catch (error) {
@@ -206,20 +217,21 @@ class GrupoRepository {
         }
     }
 
-    // Más recientes primero, opcionalmente anteriores a un mensaje
-    async listarMensajesRecientes(grupoId, limite, antesDeId = null) {
+    // Más recientes primero, opcionalmente anteriores a un mensaje. Sin los de perfiles bloqueados por lectorId.
+    async listarMensajesRecientes(grupoId, limite, antesDeId, lectorId) {
         try {
             const resultado = await pool.query(
                 `SELECT ${CAMPOS_MENSAJE}
                  FROM mensajes m
                  LEFT JOIN perfiles p ON p.id = m.remitente_id
                  WHERE m.chat_id = $1
+                   AND ${SIN_BLOQUEADOS('$4')}
                    AND ($3::uuid IS NULL OR (m.created_at, m.id) < (
                        SELECT cursor.created_at, cursor.id FROM mensajes cursor WHERE cursor.id = $3
                    ))
                  ORDER BY m.created_at DESC, m.id DESC
                  LIMIT $2`,
-                [grupoId, limite, antesDeId]
+                [grupoId, limite, antesDeId ?? null, lectorId]
             );
             return resultado.rows;
         } catch (error) {
@@ -227,20 +239,21 @@ class GrupoRepository {
         }
     }
 
-    // Más antiguos primero, posteriores a un mensaje
-    async listarMensajesPosteriores(grupoId, limite, despuesDeId) {
+    // Más antiguos primero, posteriores a un mensaje. Sin los de perfiles bloqueados por lectorId.
+    async listarMensajesPosteriores(grupoId, limite, despuesDeId, lectorId) {
         try {
             const resultado = await pool.query(
                 `SELECT ${CAMPOS_MENSAJE}
                  FROM mensajes m
                  LEFT JOIN perfiles p ON p.id = m.remitente_id
                  WHERE m.chat_id = $1
+                   AND ${SIN_BLOQUEADOS('$4')}
                    AND (m.created_at, m.id) > (
                        SELECT cursor.created_at, cursor.id FROM mensajes cursor WHERE cursor.id = $3
                    )
                  ORDER BY m.created_at ASC, m.id ASC
                  LIMIT $2`,
-                [grupoId, limite, despuesDeId]
+                [grupoId, limite, despuesDeId, lectorId]
             );
             return resultado.rows;
         } catch (error) {

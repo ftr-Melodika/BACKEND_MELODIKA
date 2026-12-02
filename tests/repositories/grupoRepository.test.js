@@ -25,6 +25,10 @@ describe('GrupoRepository.listarDePerfil', () => {
         assert.deepEqual(await repo.listarDePerfil('p1'), rows);
         assert.deepEqual(pool.llamadas[0].params, ['p1']);
     });
+    test('el último mensaje no es de un perfil que bloqueé', async () => {
+        await repo.listarDePerfil('p1');
+        assert.match(pool.llamadas[0].sql, /bloqueador_id = \$1 AND b\.bloqueado_id = m\.remitente_id/);
+    });
     test('el total de miembros ignora perfiles dados de baja', async () => {
         await repo.listarDePerfil('p1');
         assert.match(pool.llamadas[0].sql, /p\.activo = true/);
@@ -142,8 +146,9 @@ describe('GrupoRepository.listarMiembros', () => {
     test('devuelve las filas, solo perfiles activos, con $1 = grupo', async () => {
         const rows = [{ id: 'p1', nombre: 'A', username: 'a', rol: 'admin' }];
         pool.responder(/FROM chat_participantes cp/, { rows });
-        assert.deepEqual(await repo.listarMiembros('g1'), rows);
-        assert.deepEqual(pool.llamadas[0].params, ['g1']);
+        assert.deepEqual(await repo.listarMiembros('g1', 'yo'), rows);
+        assert.deepEqual(pool.llamadas[0].params, ['g1', 'yo']);
+        assert.match(pool.llamadas[0].sql, /FROM bloqueos b[\s\S]*bloqueador_id = \$2/);
         assert.match(pool.llamadas[0].sql, /p\.activo = true/);
     });
     test('traduce el error de BD', async () => {
@@ -189,18 +194,20 @@ describe('GrupoRepository mensajes', () => {
     test('listarMensajesRecientes usa ($1 grupo, $2 límite, $3 cursor) y orden descendente', async () => {
         const rows = [{ id: 'm2' }, { id: 'm1' }];
         pool.responder(/FROM mensajes m/, { rows });
-        assert.deepEqual(await repo.listarMensajesRecientes('g1', 20, 'm5'), rows);
-        assert.deepEqual(pool.llamadas[0].params, ['g1', 20, 'm5']);
+        assert.deepEqual(await repo.listarMensajesRecientes('g1', 20, 'm5', 'yo'), rows);
+        assert.deepEqual(pool.llamadas[0].params, ['g1', 20, 'm5', 'yo']);
+        assert.match(pool.llamadas[0].sql, /NOT EXISTS[\s\S]*bloqueador_id = \$4 AND b\.bloqueado_id = m\.remitente_id/);
         assert.match(pool.llamadas[0].sql, /ORDER BY m\.created_at DESC, m\.id DESC/);
     });
     test('listarMensajesRecientes sin cursor manda null', async () => {
-        await repo.listarMensajesRecientes('g1', 20);
-        assert.deepEqual(pool.llamadas[0].params, ['g1', 20, null]);
+        await repo.listarMensajesRecientes('g1', 20, undefined, 'yo');
+        assert.deepEqual(pool.llamadas[0].params, ['g1', 20, null, 'yo']);
     });
     test('listarMensajesPosteriores usa ($1, $2, $3) y orden ascendente', async () => {
         pool.responder(/FROM mensajes m/, { rows: [{ id: 'm6' }] });
-        assert.deepEqual(await repo.listarMensajesPosteriores('g1', 10, 'm5'), [{ id: 'm6' }]);
-        assert.deepEqual(pool.llamadas[0].params, ['g1', 10, 'm5']);
+        assert.deepEqual(await repo.listarMensajesPosteriores('g1', 10, 'm5', 'yo'), [{ id: 'm6' }]);
+        assert.deepEqual(pool.llamadas[0].params, ['g1', 10, 'm5', 'yo']);
+        assert.match(pool.llamadas[0].sql, /bloqueador_id = \$4/);
         assert.match(pool.llamadas[0].sql, /ORDER BY m\.created_at ASC, m\.id ASC/);
     });
     test('crearMensaje inserta (grupo, remitente, contenido) y devuelve la fila creada', async () => {
