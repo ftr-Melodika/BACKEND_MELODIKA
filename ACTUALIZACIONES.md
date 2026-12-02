@@ -2,6 +2,11 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-02 15:24 · Prueba completa con cuentas reales
+- Se probó contra Supabase con 2 cuentas de prueba (ya borradas, sin datos sobrantes): sesión y logout, perfiles, cursos y lecciones, canciones, amistades, grupos, mensajes y rankings.
+- Resultado: sin errores 500. Crear 6 perfiles a la vez deja exactamente 4. Completar la última lección dos veces a la vez paga el XP una sola vez. Tras el logout, `/refresh` con ese token da 401 y las otras sesiones siguen vivas. La racha vencida se muestra en 0 sin modificar la base.
+- Hallazgo pendiente: ver la sección Pendiente.
+
 ## 2026-12-02 15:15 · Cerrar sesión de verdad (nuevo endpoint)
 - `POST /api/cuentas/logout`: invalida el refresh token en Supabase, así `/refresh` deja de funcionar con él.
 - Body opcional `{ refreshToken }`. El token de acceso va en `Authorization` (también opcional).
@@ -26,4 +31,5 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 ## Pendiente
 - Índice UNIQUE en `perfiles (cuenta_id, lower(nombre))` (requiere migración).
 - Índice repetido `idx_progreso_curso`.
+- Al eliminar una cuenta, los grupos que creó quedan sin creador y sin miembros (decidir si se borran).
 - Diferencias del seed de cursos con `docs/temario-guitarra.md` (las atiende otra persona).
