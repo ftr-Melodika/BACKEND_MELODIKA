@@ -9,6 +9,9 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   // El modo sesión del pooler (puerto 5432) admite pocas conexiones y la base es compartida
   max: 5,
+  // El certificado del pooler de Supabase no lo firma una autoridad pública: la excepción
+  // se limita a esta conexión (igual que en migraciones y seeds) en vez de a todo el servidor
+  ssl: { rejectUnauthorized: false },
 });
 
 // Sin este manejador, un corte en una conexión inactiva tumba todo el proceso
