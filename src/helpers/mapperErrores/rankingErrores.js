@@ -37,6 +37,10 @@ export function mapRankingError(error) {
             mensajeUsuario = "Solo quien creó el ranking puede hacer esto.";
             codigoEstado = status.FORBIDDEN;
             break;
+        case "Los cambios del ranking no son válidos":
+            mensajeUsuario = "Indicá qué querés cambiar: nombre (texto) o esPrivado (verdadero o falso).";
+            codigoEstado = status.BAD_REQUEST;
+            break;
         case "Solicitud no encontrada":
             mensajeUsuario = "Esa solicitud ya no está pendiente.";
             codigoEstado = status.NOT_FOUND;

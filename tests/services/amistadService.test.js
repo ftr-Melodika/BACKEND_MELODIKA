@@ -14,6 +14,7 @@ mock.module(url('repositories/amistadRepository.js'), {
 });
 mock.module(url('services/cursoService.js'), {
     defaultExport: class { constructor() { return cursoFalso; } },
+    namedExports: { cursoService: cursoFalso },
 });
 mock.module(url('services/perfilService.js'), { defaultExport: perfilServiceFalso });
 mock.module(url('services/invitacionAmistadService.js'), { defaultExport: invitacionFalso });

@@ -143,3 +143,12 @@ test('todas las operaciones validan primero el acceso al perfil', async () => {
         await assert.rejects(servicio[op]('auth', 'P1', 'G1'), { message: 'Acceso denegado al perfil' }, op);
     }
 });
+
+test('editar: sin cambios o con tipos incorrectos -> 400 y no toca la base ni valida acceso', async () => {
+    rankingFalso.actualizar = async () => { llamadas.push(['actualizar']); };
+    const MENSAJE = 'Los cambios del ranking no son válidos';
+    for (const cambios of [undefined, null, {}, { nombre: 5 }, { esPrivado: 'si' }]) {
+        await rechazaConEstado(servicio.editar('auth', 'P1', 'G1', cambios), MENSAJE, 400);
+    }
+    assert.ok(!llamadas.some(l => l[0] === 'actualizar'));
+});

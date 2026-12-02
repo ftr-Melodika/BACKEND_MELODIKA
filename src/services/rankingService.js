@@ -8,6 +8,8 @@ const rankingRepository = new RankingRepository();
 
 const errorConEstado = (mensaje, codigoEstado) => Object.assign(new Error(mensaje), { status: codigoEstado });
 
+const MENSAJE_CAMBIOS_INVALIDOS = "Los cambios del ranking no son válidos";
+
 const errorSinRanking = () => errorConEstado("El grupo todavía no tiene un ranking", status.NOT_FOUND);
 
 const DETALLE_SIN_RANKING = {
@@ -99,7 +101,22 @@ class RankingService {
         return this._armarDetalle(grupoId, perfilId);
     }
 
+    // Segunda barrera (la primera es el validador de la ruta): debe haber algo que cambiar y con el tipo correcto
+    _exigirCambiosValidos(cambios) {
+        const { nombre, esPrivado } = cambios ?? {};
+        if (nombre === undefined && esPrivado === undefined) {
+            throw errorConEstado(MENSAJE_CAMBIOS_INVALIDOS, status.BAD_REQUEST);
+        }
+        if (nombre !== undefined && nombre !== null && typeof nombre !== 'string') {
+            throw errorConEstado(MENSAJE_CAMBIOS_INVALIDOS, status.BAD_REQUEST);
+        }
+        if (esPrivado !== undefined && typeof esPrivado !== 'boolean') {
+            throw errorConEstado(MENSAJE_CAMBIOS_INVALIDOS, status.BAD_REQUEST);
+        }
+    }
+
     async editar(authId, perfilId, grupoId, cambios) {
+        this._exigirCambiosValidos(cambios);
         await this._exigirCreador(authId, perfilId, grupoId);
         await rankingRepository.actualizar(grupoId, cambios);
         return this._armarDetalle(grupoId, perfilId);

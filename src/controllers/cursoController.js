@@ -1,12 +1,11 @@
 import status from "http-status-codes";
 import { Router } from "express";
-import CursoService from "../services/cursoService.js";
+import { cursoService } from "../services/cursoService.js";
 import verificarToken from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
 import { validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida } from "../middlewares/validadores/validarDatosCurso.js";
 
 const router = Router();
-const cursoService = new CursoService();
 
 // GET: Lista todos los cursos del perfil
 router.get("/perfil/:perfilId", verificarToken, validarPerfilIdCurso, catchAsync(async (req, res) => {

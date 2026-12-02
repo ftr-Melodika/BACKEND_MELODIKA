@@ -13,11 +13,13 @@ import rankingController from "./controllers/rankingController.js";
 import cursoController from "./controllers/cursoController.js";
 import cancionController from "./controllers/cancionController.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
+import { opcionesCors } from "./helpers/configCors.js";
 
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(cors());
+// Sin CORS_ORIGENES queda abierto a todos; con la variable, solo esos orígenes web
+app.use(cors(opcionesCors()));
 // Respuestas comprimidas (gzip): los JSON de cursos, canciones y rankings pesan mucho menos por la red
 app.use(compression());
 // 2mb: la foto de perfil llega como data URI (JPEG 256x256 en base64) dentro de avatarUrl
@@ -37,6 +39,11 @@ app.get('/', (req, res) => {
 
 const swaggerDocument = JSON.parse(fs.readFileSync('./swagger-output.json', 'utf-8'));
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+
+// Cualquier ruta que no exista responde en JSON, como el resto de la API
+app.use((req, res) => {
+    res.status(404).json({ success: false, message: "Ruta no encontrada." });
+});
 
 app.use(errorHandler);
 

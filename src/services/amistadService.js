@@ -1,11 +1,10 @@
 import AmistadRepository from '../repositories/amistadRepository.js';
-import CursoService from './cursoService.js';
+import { cursoService } from './cursoService.js';
 import perfilService from './perfilService.js';
 import invitacionAmistadService from './invitacionAmistadService.js';
 import { mismoPerfil, describirRelacion, ESTADO_ACEPTADA, ESTADO_RECHAZADA, RELACION_AMIGOS } from '../helpers/relacionAmistad.js';
 
 const amistadRepository = new AmistadRepository();
-const cursoService = new CursoService();
 
 const ESTADO_POR_ACCION = { aceptar: ESTADO_ACEPTADA, rechazar: ESTADO_RECHAZADA };
 

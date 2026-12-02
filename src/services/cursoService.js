@@ -225,3 +225,6 @@ class CursoService {
 }
 
 export default CursoService;
+
+// Instancia compartida: la usan el controller de cursos y amistadService
+export const cursoService = new CursoService();

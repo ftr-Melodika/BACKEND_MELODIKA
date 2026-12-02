@@ -77,3 +77,9 @@ test('cursos: errores de acceso al perfil se traducen por erroresComunes', () =>
     assert.equal(mapCursoError(new Error('El perfil se encuentra eliminado')).codigoEstado, 400);
     assert.equal(mapCursoError(new Error('Cuenta no encontrada')).codigoEstado, 404);
 });
+
+test('mapRankingError: cambios inválidos -> 400 con mensaje claro', () => {
+    const r = mapRankingError(Object.assign(new Error('Los cambios del ranking no son válidos'), { status: 400 }));
+    assert.equal(r.codigoEstado, 400);
+    assert.match(r.mensajeUsuario, /nombre/);
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as h from '../_ayudas/appControlador.js';
 
 const servicio = h.servicioFalso(['listarCursos', 'obtenerProgreso', 'obtenerDetalleCurso', 'completarLeccion', 'completarCurso']);
-h.mockearModulo(mock, 'services/cursoService.js', { defaultExport: h.claseFalsa(servicio) });
+h.mockearModulo(mock, 'services/cursoService.js', { defaultExport: h.claseFalsa(servicio), namedExports: { cursoService: servicio } });
 h.mockearSupabase(mock);
 const router = (await import(h.rutaSrc('controllers/cursoController.js'))).default;
 let app;
