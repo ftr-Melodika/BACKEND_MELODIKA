@@ -1,0 +1,28 @@
+# Despliegue del backend en Render (https://render.com/docs/blueprint-spec)
+# Render lee este archivo al crear el servicio desde "New > Blueprint".
+# Los secretos (sync: false) se cargan a mano en el panel, nunca acá.
+services:
+  - type: web
+    name: melodika-api
+    runtime: node
+    plan: starter            # siempre prendido; el plan free se duerme y tarda ~1 min en despertar
+    region: virginia         # cambiar si Supabase está en otra región (ver docs/despliegue.md)
+    branch: main             # cada cambio en main se despliega solo
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/index.js   # sin --watch: en el servidor no hay que vigilar archivos
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_DESTINO
+        sync: false

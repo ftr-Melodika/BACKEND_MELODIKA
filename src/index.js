@@ -14,8 +14,6 @@ import cursoController from "./controllers/cursoController.js";
 import cancionController from "./controllers/cancionController.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-
 const app = express();
 const port = process.env.PORT || 3000;
 
