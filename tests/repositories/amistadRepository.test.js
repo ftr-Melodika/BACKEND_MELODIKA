@@ -62,11 +62,11 @@ describe('AmistadRepository.enviarSolicitud', () => {
         assert.deepEqual(pool.llamadas[2].params, ['p1', 'p2']);
         assert.equal(liberados, 1);
     });
-    test('par ya ocupado (pendiente/aceptada): ROLLBACK y devuelve { existente }', async () => {
+    test('par ya ocupado (pendiente/aceptada): COMMIT sin escrituras y devuelve { existente }', async () => {
         const previa = { id: 'a9', estado: 'aceptada' };
         pool.responder(/FOR UPDATE/, { rows: [previa] });
         assert.deepEqual(await repo.enviarSolicitud('p1', 'p2'), { existente: previa });
-        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'ROLLBACK']);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'COMMIT']);
         assert.equal(liberados, 1);
     });
     test('solicitud rechazada se reenvía con UPDATE sobre la misma fila', async () => {
@@ -164,5 +164,14 @@ describe('AmistadRepository.contarAmigos', () => {
     test('traduce el error de BD', async () => {
         pool.responder(/COUNT\(\*\)/, errorBD());
         await assert.rejects(() => repo.contarAmigos('p1'), { message: MSG });
+    });
+});
+
+describe('AmistadRepository.enviarSolicitud: si falla el ROLLBACK', () => {
+    test('se propaga el error original traducido, no el del ROLLBACK', async () => {
+        pool.responder(/INSERT INTO amistades/, errorBD('08006'));
+        pool.responder(/^ROLLBACK/, errorBD('57P01'));
+        await assert.rejects(() => repo.enviarSolicitud('p1', 'p2'), { message: MSG });
+        assert.equal(liberados, 1);
     });
 });

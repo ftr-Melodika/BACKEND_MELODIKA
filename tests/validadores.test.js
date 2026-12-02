@@ -49,3 +49,34 @@ test('obtenerCodigoDb lee el código del error o de su causa', () => {
     assert.equal(validadores.obtenerCodigoDb({ code: '23505' }), '23505');
     assert.equal(validadores.obtenerCodigoDb({ cause: { code: 'ECONNREFUSED' } }), 'ECONNREFUSED');
 });
+
+// Validadores de ID en ruta de cursos y detalle de canción
+import { validarCursoId, validarLeccionId, validarPerfilIdCurso } from '../src/middlewares/validadores/validarDatosCurso.js';
+import { validarIdCancionDetalle } from '../src/middlewares/validadores/validarDatosCancion.js';
+
+function correr(mw, params) {
+    let resultado = 'next';
+    const res = { status: (codigo) => ({ json: (cuerpo) => { resultado = { codigo, ...cuerpo }; } }) };
+    mw({ params }, res, () => {});
+    return resultado;
+}
+
+test('validarCursoId/perfilId: UUID pasa, el resto -> 400', () => {
+    const uuid = 'b0000000-0000-4000-a000-000000000071';
+    assert.equal(correr(validarCursoId, { cursoId: uuid }), 'next');
+    assert.equal(correr(validarPerfilIdCurso, { perfilId: uuid }), 'next');
+    for (const v of [undefined, '3', 'abc', '']) {
+        assert.equal(correr(validarCursoId, { cursoId: v }).codigo, 400);
+        assert.equal(correr(validarPerfilIdCurso, { perfilId: v }).codigo, 400);
+    }
+});
+
+test('validarLeccionId: solo UUID pasa, otro texto -> 400', () => {
+    for (const v of ['b0000000-0000-4000-a000-000000000071']) assert.equal(correr(validarLeccionId, { leccionId: v }), 'next');
+    for (const v of [undefined, 'xyz', '8', '-1', '1.5']) assert.equal(correr(validarLeccionId, { leccionId: v }).codigo, 400);
+});
+
+test('validarIdCancionDetalle: formato de id de canción', () => {
+    assert.equal(correr(validarIdCancionDetalle, { id: 'de-musica-ligera' }), 'next');
+    assert.equal(correr(validarIdCancionDetalle, { id: 'Mala Id' }).codigo, 400);
+});

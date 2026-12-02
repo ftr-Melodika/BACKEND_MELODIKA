@@ -13,15 +13,18 @@ const cuerdasDe = (consigna) => consigna.pasos.map((p) => p.posiciones[0].cuerda
 const todasLasClases = () => CURSOS.flatMap((c) => c.lecciones);
 const partesDe = (l) => (l.practica.tipo === 'consignas' ? l.practica.consignas : [l.practica]);
 const X05 = '¿Te cuesta? Probala a x0.5.';
+const X1 = 'Cuando te salga, probala a x1.';
 
-test('temario: 5 cursos con 4, 4, 6, 3 y 5 clases', () => {
-    assert.equal(CURSOS.length, 5);
-    assert.deepEqual(CURSOS.map((c) => c.lecciones.length), [4, 4, 6, 3, 5]);
+test('temario: 10 cursos con 4, 4, 6, 3, 5, 6, 6, 8, 4 y 5 clases', () => {
+    assert.equal(CURSOS.length, 10);
+    assert.deepEqual(CURSOS.map((c) => c.lecciones.length), [4, 4, 6, 3, 5, 6, 6, 8, 4, 5]);
+    assert.ok(CURSOS.every((c) => c.nombre));
 });
 
 test('temario: los nombres de clase son "<curso>.<n> · <título>" y no se repiten', () => {
     const nombres = todasLasClases().map((l) => l.nombre);
-    assert.equal(new Set(nombres).size, 22);
+    assert.equal(nombres.length, CURSOS.reduce((total, c) => total + c.lecciones.length, 0));
+    assert.equal(new Set(nombres).size, nombres.length);
     CURSOS.forEach((curso, i) => {
         curso.lecciones.forEach((l, j) => {
             assert.ok(l.nombre.startsWith(`${i + 1}.${j + 1} · `), l.nombre);
@@ -60,16 +63,16 @@ test('1.3: tres consignas con 7, 5 y 12 notas', () => {
     assert.deepEqual(consignasDe(1, 3).map((c) => c.pasos.length), [7, 5, 12]);
 });
 
-test('1.4: consignas a 86 y 115 BPM, 12 notas, duraciones que suman 16 pulsos, aprobar 0.75 y escalón 0.5', () => {
-    const cs = consignasDe(1, 4);
-    assert.deepEqual(cs.map((c) => c.tempo.bpm), [86, 115]);
-    for (const c of cs) {
-        assert.equal(c.pasos.length, 12);
-        assert.deepEqual(c.tempo.duraciones, [1, 1, 2, 1, 1, 0.5, 2.5, 1, 1, 2, 1, 2]);
-        assert.equal(sumar(c.tempo.duraciones), 16);
-        assert.equal(c.tempo.aprobar, 0.75);
-        assert.equal(c.tempo.escalon, 0.5);
-    }
+test('1.4: una sola práctica a 115 BPM, 12 notas, duraciones que suman 16 pulsos, aprobar 0.75, escalón 0.5 y se aprueba también lento', () => {
+    const pr = clase(1, 4).practica;
+    assert.equal(pr.tipo, 'secuencia');
+    assert.equal(pr.pasos.length, 12);
+    assert.equal(pr.tempo.bpm, 115);
+    assert.deepEqual(pr.tempo.duraciones, [1, 1, 2, 1, 1, 0.5, 2.5, 1, 1, 2, 1, 2]);
+    assert.equal(sumar(pr.tempo.duraciones), 16);
+    assert.equal(pr.tempo.aprobar, 0.75);
+    assert.equal(pr.tempo.escalon, 0.5);
+    assert.equal(pr.tempo.aprobarLento, true);
 });
 
 test('2.2: 10 notas por consigna y la segunda a 60 BPM', () => {
@@ -176,14 +179,22 @@ test('ningún texto en pantalla dice "la app"', () => {
     }
 });
 
-test('toda clase con escalón termina el recordatorio con "¿Te cuesta? Probala a x0.5."', () => {
+test('toda clase con escalón termina el recordatorio con "¿Te cuesta? Probala a x0.5." (la 1.4 con "Cuando te salga, probala a x1.")', () => {
     const conEscalon = todasLasClases().filter((l) => partesDe(l).some((pr) => pr.escalon || pr.tempo?.escalon));
-    assert.deepEqual(conEscalon.map((l) => l.nombre.split(' · ')[0]), ['1.4', '2.4', '4.3', '5.5']);
-    for (const l of conEscalon) assert.ok(l.texto_destacado?.endsWith(X05), l.nombre);
+    assert.deepEqual(
+        conEscalon.map((l) => l.nombre.split(' · ')[0]),
+        ['1.4', '2.4', '4.3', '5.5', '6.6', '7.6', '8.6', '8.8', '9.4']
+    );
+    for (const l of conEscalon) {
+        const final = l.nombre.startsWith('1.4 · ') ? X1 : X05;
+        assert.ok(l.texto_destacado?.endsWith(final), l.nombre);
+    }
 });
 
 test('videos: 4 cursos con video pendiente y ninguna clase con video cargado', () => {
-    assert.deepEqual(Object.keys(VIDEOS_PENDIENTES), ['Primeros pasos I', 'Seven Nation Army', 'Primeros acordes', 'Re y rasgueo de 4 golpes']);
+    assert.deepEqual(Object.keys(VIDEOS_PENDIENTES), ['Primeros pasos I', 'Seven Nation Army', 'Acordes básicos I', 'Rasgueos en tiempo']);
+    const nombresCursos = CURSOS.map((c) => c.nombre);
+    for (const nombre of Object.keys(VIDEOS_PENDIENTES)) assert.ok(nombresCursos.includes(nombre), `no existe el curso ${nombre}`);
     assert.ok(Object.values(VIDEOS_PENDIENTES).every((puntos) => puntos.length > 0));
     for (const l of todasLasClases()) assert.ok(!l.youtube_id && !l.video, `${l.nombre} no debería tener video cargado`);
 });

@@ -5,6 +5,7 @@ import perfilService from './perfilService.js';
 import { mismoPerfil, describirRelacion } from '../helpers/relacionAmistad.js';
 
 const invitacionRepository = new InvitacionAmistadRepository();
+// Usa el repositorio y no amistadService porque amistadService ya importa este servicio (evita un ciclo de imports)
 const amistadRepository = new AmistadRepository();
 
 const BYTES_TOKEN = 16; // 16 bytes en base64url = 22 caracteres

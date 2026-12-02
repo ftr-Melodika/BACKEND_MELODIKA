@@ -158,10 +158,26 @@ describe('GrupoRepository.agregarMiembro / quitarMiembro', () => {
         assert.match(pool.llamadas[0].sql, /ON CONFLICT \(chat_id, perfil_id\) DO NOTHING/);
         assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1']);
     });
-    test('quitar borra con ($1 grupo, $2 perfil)', async () => {
+    test('quitar borra con ($1 grupo, $2 perfil) dentro de una transacción', async () => {
         assert.equal(await repo.quitarMiembro('g1', 'p1'), undefined);
-        assert.match(pool.llamadas[0].sql, /DELETE FROM chat_participantes/);
-        assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1']);
+        const borrado = pool.llamadas.find(l => /DELETE FROM chat_participantes/.test(l.sql));
+        assert.deepEqual(borrado.params, ['g1', 'p1']);
+        assert.equal(verbos()[0], 'BEGIN');
+        assert.equal(verbos().at(-1), 'COMMIT');
+        assert.equal(liberados, 1);
+    });
+    test('quitar también lo retira del ranking del grupo si hay uno', async () => {
+        pool.responder(/FROM grupo_rankings WHERE chat_id = \$1 FOR UPDATE/, { rows: [{ es_privado: false }] });
+        await repo.quitarMiembro('g1', 'p1');
+        const sqls = pool.llamadas.map(l => l.sql);
+        const iBorrado = sqls.findIndex(s => /DELETE FROM chat_participantes/.test(s));
+        const iRanking = sqls.findIndex(s => /DELETE FROM ranking_participantes/.test(s));
+        assert.ok(iBorrado >= 0 && iRanking > iBorrado);
+        assert.deepEqual(pool.llamadas[iRanking].params, ['g1', 'p1']);
+    });
+    test('quitar sin ranking en el grupo no toca las tablas del ranking', async () => {
+        await repo.quitarMiembro('g1', 'p1');
+        assert.ok(!pool.llamadas.some(l => /ranking_participantes/.test(l.sql)));
     });
     test('ambos traducen el error de BD', async () => {
         pool.responder(/chat_participantes/, errorBD());
@@ -215,5 +231,14 @@ describe('GrupoRepository mensajes', () => {
         await assert.rejects(() => repo.listarMensajesRecientes('g', 1), { message: MSG });
         await assert.rejects(() => repo.listarMensajesPosteriores('g', 1, 'm'), { message: MSG });
         await assert.rejects(() => repo.crearMensaje('g', 'p', 'c'), { message: MSG });
+    });
+});
+
+describe('GrupoRepository.crear: si falla el ROLLBACK', () => {
+    test('se propaga el error original traducido, no el del ROLLBACK', async () => {
+        pool.responder(/INSERT INTO chats/, errorBD('08006'));
+        pool.responder(/^ROLLBACK/, errorBD('57P01'));
+        await assert.rejects(() => repo.crear('p1', 'n', 'd'), { message: MSG });
+        assert.equal(liberados, 1);
     });
 });

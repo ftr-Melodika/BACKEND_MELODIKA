@@ -2,7 +2,7 @@ import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as h from '../_ayudas/appControlador.js';
 
-const servicio = h.servicioFalso(['login', 'refrescarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword']);
+const servicio = h.servicioFalso(['login', 'refrescarSesion', 'cerrarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword']);
 servicio.tieneContraseña = mock.fn(() => true);
 h.mockearModulo(mock, 'services/cuentaService.js', { defaultExport: h.claseFalsa(servicio) });
 h.mockearSupabase(mock);
@@ -122,9 +122,9 @@ test('POST /login: email o contraseña faltante -> 400 del validador', async () 
     assert.equal(r.json.message, 'Contraseña mal ingresada');
 });
 
-test('POST /login sin body JSON: hoy termina en 500 (el validador lee req.body.email con body undefined)', async () => {
+test('POST /login sin body JSON: responde 400 (body ausente)', async () => {
     const r = await app.pedir('POST', '/api/cuentas/login', { token: null });
-    assert.equal(r.status, 500);
+    assert.equal(r.status, 400);
     assert.equal(r.json.success, false);
 });
 
@@ -186,4 +186,39 @@ test('POST /registrar: rate limit -> 429', async () => {
     fallar('registrar', Object.assign(new Error('email rate limit exceeded'), { status: 429 }));
     const r = await app.pedir('POST', '/api/cuentas/registrar', { token: null, body: registroOk });
     assert.equal(r.status, 429);
+});
+
+test('registrar y login sin body o con tipos incorrectos -> 400 (nunca 500)', async () => {
+    for (const [ruta, body] of [['/api/cuentas/registrar', undefined], ['/api/cuentas/registrar', { email: 123, password: 1, nombre: 2, apellido: 3, telefono: 4 }], ['/api/cuentas/login', undefined], ['/api/cuentas/login', { email: 123, password: 456 }]]) {
+        const r = await app.pedir('POST', ruta, { token: null, body });
+        assert.equal(r.status, 400, `${ruta} ${JSON.stringify(body)}`);
+    }
+});
+
+test('POST /logout: con token de acceso y refreshToken -> 200 y el service los recibe', async () => {
+    const r = await app.pedir('POST', '/api/cuentas/logout', { body: { refreshToken: '  rt  ' } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { success: true, message: 'Sesión cerrada correctamente.', data: null });
+    const [accessToken, refreshToken] = llamada('cerrarSesion');
+    assert.ok(accessToken);
+    assert.equal(refreshToken, 'rt');
+});
+
+test('POST /logout: sin token ni body también responde 200 (idempotente)', async () => {
+    const r = await app.pedir('POST', '/api/cuentas/logout', { token: null });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.success, true);
+    assert.deepEqual(llamada('cerrarSesion'), [null, null]);
+});
+
+test('POST /logout: con solo refreshToken (access vencido) -> 200', async () => {
+    const r = await app.pedir('POST', '/api/cuentas/logout', { token: null, body: { refreshToken: 'rt' } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(llamada('cerrarSesion'), [null, 'rt']);
+});
+
+test('POST /logout: refreshToken que no es texto -> 400', async () => {
+    const r = await app.pedir('POST', '/api/cuentas/logout', { token: null, body: { refreshToken: 123 } });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.success, false);
 });

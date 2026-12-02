@@ -1,6 +1,7 @@
 import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
 import { bloquearRanking, retirarDeRanking } from './retiroRanking.js';
+import { SQL_RACHA_VIGENTE } from './PerfilesRepository.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
 
@@ -11,10 +12,10 @@ const CONTENIDO_INVITACION = 'Invitó al grupo a un ranking';
 // Desempate: más racha y, si siguen iguales, el perfil más antiguo (igual que el ranking global de antes).
 const POSICIONES = `
     SELECT rp.chat_id, p.id, p.username, p.avatar_url,
-           COALESCE(p.xp, 0) AS xp, COALESCE(p.racha, 0) AS racha,
+           COALESCE(p.xp, 0) AS xp, ${SQL_RACHA_VIGENTE} AS racha,
            ROW_NUMBER() OVER (
                PARTITION BY rp.chat_id
-               ORDER BY COALESCE(p.xp, 0) DESC, COALESCE(p.racha, 0) DESC, p.created_at ASC, p.id ASC
+               ORDER BY COALESCE(p.xp, 0) DESC, ${SQL_RACHA_VIGENTE} DESC, p.created_at ASC, p.id ASC
            )::int AS posicion,
            COUNT(*) OVER (PARTITION BY rp.chat_id)::int AS total
     FROM ranking_participantes rp
@@ -113,36 +114,31 @@ class RankingRepository {
     // Crea el ranking, suma a quien invita y deja la invitación en el chat, todo o nada.
     // Devuelve false si el grupo ya tenía ranking.
     async crearConInvitacion(grupoId, perfilId) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
-            const creado = await client.query(
-                `INSERT INTO grupo_rankings (chat_id, creador_id)
-                 VALUES ($1, $2)
-                 ON CONFLICT (chat_id) DO NOTHING
-                 RETURNING chat_id`,
-                [grupoId, perfilId]
-            );
-            if (creado.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return false;
-            }
-            await client.query(
-                'INSERT INTO ranking_participantes (chat_id, perfil_id) VALUES ($1, $2)',
-                [grupoId, perfilId]
-            );
-            await client.query(
-                `INSERT INTO mensajes (chat_id, remitente_id, contenido, tipo)
-                 VALUES ($1, $2, $3, $4)`,
-                [grupoId, perfilId, CONTENIDO_INVITACION, TIPO_MENSAJE_INVITACION]
-            );
-            await client.query('COMMIT');
-            return true;
+            return await enTransaccion(async (client) => {
+                const creado = await client.query(
+                    `INSERT INTO grupo_rankings (chat_id, creador_id)
+                     VALUES ($1, $2)
+                     ON CONFLICT (chat_id) DO NOTHING
+                     RETURNING chat_id`,
+                    [grupoId, perfilId]
+                );
+                // El INSERT no escribió nada (ya había ranking): no hay nada que revertir
+                if (creado.rows.length === 0) return false;
+
+                await client.query(
+                    'INSERT INTO ranking_participantes (chat_id, perfil_id) VALUES ($1, $2)',
+                    [grupoId, perfilId]
+                );
+                await client.query(
+                    `INSERT INTO mensajes (chat_id, remitente_id, contenido, tipo)
+                     VALUES ($1, $2, $3, $4)`,
+                    [grupoId, perfilId, CONTENIDO_INVITACION, TIPO_MENSAJE_INVITACION]
+                );
+                return true;
+            });
         } catch (error) {
-            await client.query('ROLLBACK');
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_RANKING_GRUPO);
-        } finally {
-            client.release();
         }
     }
 

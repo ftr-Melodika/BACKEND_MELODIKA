@@ -8,7 +8,7 @@ let liberados = 0;
 const conectarOriginal = pool.connect;
 pool.connect = async () => { const c = await conectarOriginal(); c.release = () => { liberados++; }; return c; };
 
-const { default: PerfilRepository, DIAS_MAXIMOS_SIN_PRACTICAR } = await import('../../src/repositories/PerfilesRepository.js');
+const { default: PerfilRepository, DIAS_MAXIMOS_SIN_PRACTICAR, SQL_RACHA_VIGENTE } = await import('../../src/repositories/PerfilesRepository.js');
 const { default: Perfil } = await import('../../src/entities/Perfiles.js');
 const { MENSAJES_ERROR_DB } = await import('../../src/helpers/manejoErrores/mensajesErrorDB.js');
 
@@ -25,31 +25,20 @@ const fila = (extra = {}) => ({
 
 beforeEach(() => { pool.reiniciar(); liberados = 0; });
 
-describe('PerfilRepository.reiniciarRachasVencidas', () => {
-    test('pasa perfilId y cuentaId como $1 y $2 y es parametrizado', async () => {
-        await repo.reiniciarRachasVencidas({ perfilId: 'p1', cuentaId: 'c1' });
-        assert.deepEqual(pool.llamadas[0].params, ['p1', 'c1']);
-        assert.match(pool.llamadas[0].sql, /SET racha = 0/);
-        assert.doesNotMatch(pool.llamadas[0].sql, /'p1'|'c1'/);
-        assert.match(pool.llamadas[0].sql, new RegExp(`> ${DIAS_MAXIMOS_SIN_PRACTICAR}`));
+describe('Racha vigente (se calcula al leer, sin escribir en la tabla)', () => {
+    test('SQL_RACHA_VIGENTE da 0 si pasaron más días de los permitidos y usa la zona horaria argentina', () => {
+        assert.match(SQL_RACHA_VIGENTE, new RegExp(`> ${DIAS_MAXIMOS_SIN_PRACTICAR}`));
+        assert.match(SQL_RACHA_VIGENTE, /THEN 0 ELSE COALESCE\(p\.racha, 0\)/);
+        assert.match(SQL_RACHA_VIGENTE, /America\/Argentina\/Buenos_Aires/);
     });
-    test('sin argumentos manda null en ambos filtros', async () => {
-        await repo.reiniciarRachasVencidas();
-        assert.deepEqual(pool.llamadas[0].params, [null, null]);
-    });
-    test('ante error de BD lanza el mensaje de ACTUALIZAR_RACHA conservando el code', async () => {
-        pool.responder(/SET racha = 0/, errorBD('XX001'));
-        await assert.rejects(() => repo.reiniciarRachasVencidas(), e => {
-            assert.equal(e.message, MENSAJES_ERROR_DB.ACTUALIZAR_RACHA);
-            assert.equal(e.code, 'XX001');
-            return true;
-        });
+    test('el repositorio ya no tiene el UPDATE que reinicia rachas', () => {
+        assert.equal(repo.reiniciarRachasVencidas, undefined);
     });
 });
 
 describe('PerfilRepository.obtenerPorCuentaId', () => {
-    test('reinicia rachas vencidas y mapea filas a entidades Perfil', async () => {
-        pool.responder(/SELECT \* FROM perfiles WHERE cuenta_id/, { rows: [fila(), fila({ id: 'p2', es_publico: null, es_zurdo: null })] });
+    test('mapea filas a entidades Perfil y pide la racha vigente sin escribir', async () => {
+        pool.responder(/FROM perfiles p WHERE p\.cuenta_id/, { rows: [fila(), fila({ id: 'p2', es_publico: null, es_zurdo: null })] });
         const r = await repo.obtenerPorCuentaId('c1');
         assert.equal(r.length, 2);
         assert.ok(r[0] instanceof Perfil);
@@ -59,15 +48,16 @@ describe('PerfilRepository.obtenerPorCuentaId', () => {
         assert.equal(r[0].esPublico, true);
         assert.equal(r[1].esPublico, false);
         assert.equal(r[1].esZurdo, false);
-        assert.match(sqls()[0], /SET racha = 0/);
-        assert.deepEqual(pool.llamadas[0].params, [null, 'c1']);
-        assert.deepEqual(pool.llamadas[1].params, ['c1']);
+        assert.equal(pool.llamadas.length, 1);
+        assert.match(sqls()[0], /^SELECT/);
+        assert.match(sqls()[0], /AS racha_vigente/);
+        assert.deepEqual(pool.llamadas[0].params, ['c1']);
     });
     test('sin filas devuelve arreglo vacío', async () => {
         assert.deepEqual(await repo.obtenerPorCuentaId('c1'), []);
     });
     test('traduce el error de BD', async () => {
-        pool.responder(/SELECT \* FROM perfiles/, errorBD());
+        pool.responder(/FROM perfiles p/, errorBD());
         await assert.rejects(() => repo.obtenerPorCuentaId('c1'), { message: MENSAJES_ERROR_DB.BUSCAR_PERFILES });
     });
 });
@@ -93,13 +83,56 @@ describe('PerfilRepository.crearPerfil', () => {
     });
 });
 
+describe('PerfilRepository.crearSiHayLugar', () => {
+    const datos = { nombre: 'Beto', username: 'beto', pais: 'AR' };
+
+    test('alta exitosa: BEGIN, bloqueo de la cuenta, lectura, INSERT, COMMIT y libera el cliente', async () => {
+        pool.responder(/SELECT nombre FROM perfiles/, { rows: [{ nombre: 'Ana' }] });
+        pool.responder(/INSERT INTO perfiles/, { rows: [fila({ nombre: 'Beto' })] });
+        const r = await repo.crearSiHayLugar('c1', datos, 4);
+        assert.ok(r.perfil instanceof Perfil);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'SELECT', 'INSERT', 'COMMIT']);
+        assert.match(sqls()[1], /FROM cuentas WHERE id = \$1 FOR UPDATE/);
+        assert.deepEqual(pool.llamadas[1].params, ['c1']);
+        assert.deepEqual(pool.llamadas[3].params, ['c1', 'Beto', 'beto', null, 'AR', null, null, false]);
+        assert.equal(liberados, 1);
+    });
+    test('límite alcanzado: no inserta', async () => {
+        pool.responder(/SELECT nombre FROM perfiles/, { rows: [1, 2, 3, 4].map(n => ({ nombre: `P${n}` })) });
+        assert.deepEqual(await repo.crearSiHayLugar('c1', datos, 4), { limiteAlcanzado: true });
+        assert.ok(!verbos().includes('INSERT'));
+        assert.equal(verbos().at(-1), 'COMMIT');
+        assert.equal(liberados, 1);
+    });
+    test('con 3 perfiles todavía hay lugar', async () => {
+        pool.responder(/SELECT nombre FROM perfiles/, { rows: [1, 2, 3].map(n => ({ nombre: `P${n}` })) });
+        pool.responder(/INSERT INTO perfiles/, { rows: [fila()] });
+        assert.ok((await repo.crearSiHayLugar('c1', datos, 4)).perfil);
+    });
+    test('nombre duplicado sin importar mayúsculas: no inserta', async () => {
+        pool.responder(/SELECT nombre FROM perfiles/, { rows: [{ nombre: 'ANA' }] });
+        assert.deepEqual(await repo.crearSiHayLugar('c1', { ...datos, nombre: 'ana' }, 4), { nombreDuplicado: true });
+        assert.ok(!verbos().includes('INSERT'));
+    });
+    test('solo cuenta perfiles activos', async () => {
+        await repo.crearSiHayLugar('c1', datos, 4).catch(() => {});
+        assert.match(sqls()[2], /activo = true/);
+    });
+    test('si falla el INSERT: ROLLBACK, error traducido y cliente liberado', async () => {
+        pool.responder(/INSERT INTO perfiles/, errorBD('23505'));
+        await assert.rejects(() => repo.crearSiHayLugar('c1', datos, 4), e => e.message === MENSAJES_ERROR_DB.CREAR_PERFIL && e.code === '23505');
+        assert.equal(verbos().at(-1), 'ROLLBACK');
+        assert.equal(liberados, 1);
+    });
+});
+
 describe('PerfilRepository.actualizarRachaDiaria', () => {
     const prepararInfo = (racha, dias_pasados) => pool.responder(/FOR UPDATE/, { rows: [{ racha, dias_pasados }] });
 
-    test('perfil inexistente: BEGIN, ROLLBACK, devuelve undefined y libera el cliente', async () => {
+    test('perfil inexistente: BEGIN, COMMIT (solo lectura), devuelve undefined y libera el cliente', async () => {
         const r = await repo.actualizarRachaDiaria('x');
         assert.equal(r, undefined);
-        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'ROLLBACK']);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'COMMIT']);
         assert.equal(liberados, 1);
     });
     test('ya sumó hoy (dias_pasados 0): COMMIT sin modificar nada', async () => {
@@ -149,11 +182,23 @@ describe('PerfilRepository.eliminarPerfil', () => {
     test('true cuando alguna fila se actualizó, con parámetros (perfilId, cuentaId)', async () => {
         pool.responder(/UPDATE perfiles/, { rows: [{ id: 'p1' }], rowCount: 1 });
         assert.equal(await repo.eliminarPerfil('p1', 'c1'), true);
-        assert.deepEqual(pool.llamadas[0].params, ['p1', 'c1']);
-        assert.match(pool.llamadas[0].sql, /SET activo = false/);
+        const baja = pool.llamadas.find(l => /SET activo = false/.test(l.sql));
+        assert.deepEqual(baja.params, ['p1', 'c1']);
+        assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'SELECT', 'COMMIT']);
+        assert.equal(liberados, 1);
     });
-    test('false cuando no había nada que borrar', async () => {
+    test('al darlo de baja lo retira del ranking de los grupos que creó', async () => {
+        pool.responder(/UPDATE perfiles/, { rows: [{ id: 'p1' }], rowCount: 1 });
+        pool.responder(/SELECT chat_id FROM grupo_rankings WHERE creador_id/, { rows: [{ chat_id: 'g1' }] });
+        pool.responder(/FROM grupo_rankings WHERE chat_id = \$1 FOR UPDATE/, { rows: [{ es_privado: false }] });
+        assert.equal(await repo.eliminarPerfil('p1', 'c1'), true);
+        const retiro = pool.llamadas.find(l => /DELETE FROM ranking_participantes/.test(l.sql));
+        assert.deepEqual(retiro.params, ['g1', 'p1']);
+        assert.equal(verbos().at(-1), 'COMMIT');
+    });
+    test('false cuando no había nada que borrar (sin tocar rankings)', async () => {
         assert.equal(await repo.eliminarPerfil('p1', 'c1'), false);
+        assert.ok(!pool.llamadas.some(l => /grupo_rankings/.test(l.sql)));
     });
     test('traduce el error de BD', async () => {
         pool.responder(/UPDATE perfiles/, errorBD());
@@ -205,19 +250,20 @@ describe('PerfilRepository.actualizarPerfil', () => {
 });
 
 describe('PerfilRepository.obtenerPorId', () => {
-    test('reinicia racha del perfil y devuelve la entidad', async () => {
-        pool.responder(/SELECT \* FROM perfiles WHERE id/, { rows: [fila()] });
+    test('devuelve la entidad con la racha vigente, sin escribir', async () => {
+        pool.responder(/FROM perfiles p WHERE p\.id/, { rows: [fila({ racha: 5, racha_vigente: 0 })] });
         const r = await repo.obtenerPorId('p1');
         assert.ok(r instanceof Perfil);
         assert.equal(r.username, 'ana');
-        assert.deepEqual(pool.llamadas[0].params, ['p1', null]);
-        assert.deepEqual(pool.llamadas[1].params, ['p1']);
+        assert.equal(r.racha, 0);
+        assert.equal(pool.llamadas.length, 1);
+        assert.deepEqual(pool.llamadas[0].params, ['p1']);
     });
     test('null si no existe', async () => {
         assert.equal(await repo.obtenerPorId('zz'), null);
     });
     test('traduce el error de BD', async () => {
-        pool.responder(/SELECT \* FROM perfiles WHERE id/, errorBD());
+        pool.responder(/FROM perfiles p WHERE p\.id/, errorBD());
         await assert.rejects(() => repo.obtenerPorId('p1'), { message: MENSAJES_ERROR_DB.OBTENER_PERFIL_POR_ID });
     });
 });
@@ -236,5 +282,15 @@ describe('PerfilRepository.obtenerActivoPorUsername', () => {
     test('traduce el error de BD', async () => {
         pool.responder(/lower\(username\)/, errorBD());
         await assert.rejects(() => repo.obtenerActivoPorUsername('a'), { message: MENSAJES_ERROR_DB.BUSCAR_PERFILES });
+    });
+});
+
+describe('PerfilRepository.actualizarRachaDiaria: si falla el ROLLBACK', () => {
+    test('se propaga el error original traducido, no el del ROLLBACK', async () => {
+        pool.responder(/FOR UPDATE/, { rows: [{ racha: 1, dias_pasados: 1 }] });
+        pool.responder(/UPDATE perfiles SET racha/, errorBD('08006'));
+        pool.responder(/^ROLLBACK/, errorBD('57P01'));
+        await assert.rejects(() => repo.actualizarRachaDiaria('p1'), { message: MENSAJES_ERROR_DB.ACTUALIZAR_RACHA });
+        assert.equal(liberados, 1);
     });
 });

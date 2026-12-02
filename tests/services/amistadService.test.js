@@ -5,7 +5,6 @@ const url = (ruta) => new URL(`../../src/${ruta}`, import.meta.url).href;
 
 // Dobles de prueba: cada test reasigna lo que necesita
 const amistadFalso = {};
-const perfilesFalso = {};
 const cursoFalso = {};
 const perfilServiceFalso = {};
 const invitacionFalso = {};
@@ -13,11 +12,9 @@ const invitacionFalso = {};
 mock.module(url('repositories/amistadRepository.js'), {
     defaultExport: class { constructor() { return amistadFalso; } },
 });
-mock.module(url('repositories/PerfilesRepository.js'), {
-    defaultExport: class { constructor() { return perfilesFalso; } },
-});
 mock.module(url('services/cursoService.js'), {
     defaultExport: class { constructor() { return cursoFalso; } },
+    namedExports: { cursoService: cursoFalso },
 });
 mock.module(url('services/perfilService.js'), { defaultExport: perfilServiceFalso });
 mock.module(url('services/invitacionAmistadService.js'), { defaultExport: invitacionFalso });
@@ -27,7 +24,7 @@ const { default: servicio } = await import(url('services/amistadService.js'));
 let llamadas;
 beforeEach(() => {
     llamadas = [];
-    for (const o of [amistadFalso, perfilesFalso, cursoFalso, perfilServiceFalso, invitacionFalso]) {
+    for (const o of [amistadFalso, cursoFalso, perfilServiceFalso, invitacionFalso]) {
         for (const k of Object.keys(o)) delete o[k];
     }
     perfilServiceFalso.validarAccesoPerfil = async (...a) => { llamadas.push(['acceso', ...a]); };
@@ -36,7 +33,7 @@ beforeEach(() => {
 const rechaza = (promesa, mensaje) => assert.rejects(promesa, (e) => { assert.equal(e.message, mensaje); return true; });
 
 test('enviarSolicitud: valida acceso y crea la solicitud por destinoId', async () => {
-    perfilesFalso.obtenerPorId = async (id) => ({ id, activo: true });
+    perfilServiceFalso.obtenerPorId = async (id) => ({ id, activo: true });
     amistadFalso.enviarSolicitud = async (a, b) => { llamadas.push(['enviar', a, b]); return { amistad: { id: 'A1', estado: 'pendiente' } }; };
     const r = await servicio.enviarSolicitud('auth', 'P1', { destinoId: 'P2' });
     assert.deepEqual(r, { amistadId: 'A1', estado: 'pendiente' });
@@ -45,12 +42,12 @@ test('enviarSolicitud: valida acceso y crea la solicitud por destinoId', async (
 });
 
 test('enviarSolicitud: destino por username inexistente', async () => {
-    perfilesFalso.obtenerActivoPorUsername = async () => null;
+    perfilServiceFalso.buscarActivoPorUsername = async () => null;
     await rechaza(servicio.enviarSolicitud('a', 'P1', { username: 'nadie' }), 'No existe un perfil con ese username');
 });
 
 test('enviarSolicitud: destino por username existente y por token', async () => {
-    perfilesFalso.obtenerActivoPorUsername = async (u) => ({ id: 'P9', username: u });
+    perfilServiceFalso.buscarActivoPorUsername = async (u) => ({ id: 'P9', username: u });
     amistadFalso.enviarSolicitud = async (a, b) => ({ amistad: { id: b, estado: 'pendiente' } });
     assert.equal((await servicio.enviarSolicitud('a', 'P1', { username: 'ana' })).amistadId, 'P9');
 
@@ -59,19 +56,19 @@ test('enviarSolicitud: destino por username existente y por token', async () => 
 });
 
 test('enviarSolicitud: perfil inexistente o inactivo', async () => {
-    perfilesFalso.obtenerPorId = async () => null;
+    perfilServiceFalso.obtenerPorId = async () => null;
     await rechaza(servicio.enviarSolicitud('a', 'P1', { destinoId: 'X' }), 'El perfil no existe');
-    perfilesFalso.obtenerPorId = async (id) => ({ id, activo: false });
+    perfilServiceFalso.obtenerPorId = async (id) => ({ id, activo: false });
     await rechaza(servicio.enviarSolicitud('a', 'P1', { destinoId: 'X' }), 'El perfil no existe');
 });
 
 test('enviarSolicitud: no se puede enviar a uno mismo (sin distinguir mayúsculas)', async () => {
-    perfilesFalso.obtenerPorId = async () => ({ id: 'ABC', activo: true });
+    perfilServiceFalso.obtenerPorId = async () => ({ id: 'ABC', activo: true });
     await rechaza(servicio.enviarSolicitud('a', 'abc', { destinoId: 'ABC' }), 'No podés enviarte una solicitud a vos mismo');
 });
 
 test('enviarSolicitud: errores según la relación existente', async () => {
-    perfilesFalso.obtenerPorId = async (id) => ({ id, activo: true });
+    perfilServiceFalso.obtenerPorId = async (id) => ({ id, activo: true });
     const conExistente = (existente) => { amistadFalso.enviarSolicitud = async () => ({ amistad: null, existente }); };
 
     conExistente({ estado: 'aceptada', perfil_1_id: 'P1' });
@@ -152,7 +149,7 @@ const otroBase = { id: 'P2', activo: true, nombre: 'Otro', username: 'otro', ava
 const progreso = { leccionesCompletadas: 3, totalLecciones: 9, cursosCompletados: 1, cursos: [{ id: 1, nombre: 'C', porcentaje: 33, completado: false, extra: 'no' }] };
 
 test('obtenerPerfilSocial: perfil privado y no amigo oculta estadisticas y pais', async () => {
-    perfilesFalso.obtenerPorId = async () => ({ ...otroBase });
+    perfilServiceFalso.obtenerPorId = async () => ({ ...otroBase });
     amistadFalso.obtenerEntre = async () => null;
     amistadFalso.contarAmigos = async () => 4;
     cursoFalso.resumirProgreso = async () => { throw new Error('no debe consultarse'); };
@@ -166,7 +163,7 @@ test('obtenerPerfilSocial: perfil privado y no amigo oculta estadisticas y pais'
 });
 
 test('obtenerPerfilSocial: perfil publico muestra estadisticas con campos filtrados', async () => {
-    perfilesFalso.obtenerPorId = async () => ({ ...otroBase, esPublico: true, xp: undefined, racha: undefined });
+    perfilServiceFalso.obtenerPorId = async () => ({ ...otroBase, esPublico: true, xp: undefined, racha: undefined });
     amistadFalso.obtenerEntre = async () => null;
     amistadFalso.contarAmigos = async () => 0;
     cursoFalso.resumirProgreso = async () => progreso;
@@ -180,7 +177,7 @@ test('obtenerPerfilSocial: perfil publico muestra estadisticas con campos filtra
 });
 
 test('obtenerPerfilSocial: amigos de un perfil privado ven estadisticas', async () => {
-    perfilesFalso.obtenerPorId = async () => ({ ...otroBase });
+    perfilServiceFalso.obtenerPorId = async () => ({ ...otroBase });
     amistadFalso.obtenerEntre = async () => ({ id: 7, estado: 'aceptada' });
     amistadFalso.contarAmigos = async () => 1;
     cursoFalso.resumirProgreso = async () => progreso;
@@ -191,7 +188,7 @@ test('obtenerPerfilSocial: amigos de un perfil privado ven estadisticas', async 
 });
 
 test('obtenerPerfilSocial: perfil propio no consulta amistad y ve sus estadisticas', async () => {
-    perfilesFalso.obtenerPorId = async () => ({ ...otroBase, id: 'P1' });
+    perfilServiceFalso.obtenerPorId = async () => ({ ...otroBase, id: 'P1' });
     amistadFalso.obtenerEntre = async () => { throw new Error('no debe consultarse'); };
     amistadFalso.contarAmigos = async () => 2;
     cursoFalso.resumirProgreso = async () => progreso;
@@ -201,6 +198,12 @@ test('obtenerPerfilSocial: perfil propio no consulta amistad y ve sus estadistic
 });
 
 test('obtenerPerfilSocial: perfil inexistente', async () => {
-    perfilesFalso.obtenerPorId = async () => null;
+    perfilServiceFalso.obtenerPorId = async () => null;
     await rechaza(servicio.obtenerPerfilSocial('a', 'P1', 'P2'), 'El perfil no existe');
+});
+
+test('filtrarAmigos: delega en el repositorio y devuelve lo mismo', async () => {
+    amistadFalso.filtrarAmigos = async (p, ids) => { llamadas.push(['filtrar', p, ids]); return ['A']; };
+    assert.deepEqual(await servicio.filtrarAmigos('P1', ['A', 'B']), ['A']);
+    assert.deepEqual(llamadas[0], ['filtrar', 'P1', ['A', 'B']]);
 });

@@ -25,37 +25,43 @@ const SQL_DIAS_SIN_PRACTICAR = `
         999
     )`;
 
-// Fila de la tabla perfiles -> entidad
+// Racha que se muestra: la guardada, o 0 si ya pasaron más días de los permitidos sin practicar.
+// Se calcula al leer (la tabla no se modifica). Usar con la tabla perfiles con alias `p`.
+export const SQL_RACHA_VIGENTE = `
+    (CASE WHEN ${SQL_DIAS_SIN_PRACTICAR} > ${DIAS_MAXIMOS_SIN_PRACTICAR}
+          THEN 0 ELSE COALESCE(p.racha, 0) END)`;
+
+// Fila de la tabla perfiles -> entidad (si la consulta trae racha_vigente, esa es la racha real)
 const aPerfil = (row) => new Perfil(
     row.id, row.cuenta_id, row.nombre, row.username, row.avatar_url, row.pais, row.fecha_nacimiento,
-    row.genero, row.xp, row.racha, row.instrumento_actual_id, row.activo,
+    row.genero, row.xp, row.racha_vigente ?? row.racha, row.instrumento_actual_id, row.activo,
     row.es_publico === true, row.es_zurdo === true
 );
 
-class PerfilRepository {
+const SQL_INSERTAR_PERFIL = `
+    INSERT INTO perfiles (cuenta_id, nombre, username, avatar_url, pais, fecha_nacimiento, genero, es_zurdo)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    RETURNING *;
+`;
 
-    // Pone en 0 la racha de los perfiles que pasaron más de un día sin practicar.
-    // Se llama antes de leer perfiles, así quien mira su racha (o la de otro, o el ranking)
-    // ve 0 aunque todavía no haya vuelto a entrar. `filtro` limita a qué perfiles se aplica.
-    async reiniciarRachasVencidas({ perfilId = null, cuentaId = null } = {}) {
-        try {
-            await pool.query(`
-                UPDATE perfiles p SET racha = 0
-                WHERE COALESCE(p.racha, 0) > 0
-                  AND ($1::text IS NULL OR p.id::text = $1)
-                  AND ($2::text IS NULL OR p.cuenta_id::text = $2)
-                  AND ${SQL_DIAS_SIN_PRACTICAR} > ${DIAS_MAXIMOS_SIN_PRACTICAR}
-            `, [perfilId, cuentaId]);
-        } catch (error) {
-            manejarErrorDB(error, MENSAJES_ERROR_DB.ACTUALIZAR_RACHA);
-        }
-    }
+const valoresNuevoPerfil = (cuentaId, datosPerfil) => [
+    cuentaId,
+    datosPerfil.nombre,
+    datosPerfil.username,
+    datosPerfil.avatarUrl || null,
+    datosPerfil.pais,
+    datosPerfil.fecha_nacimiento || null,
+    datosPerfil.genero || null,
+    datosPerfil.esZurdo === true
+];
+
+class PerfilRepository {
 
     // Trae todos los perfiles activos de una cuenta específica
     async obtenerPorCuentaId(cuentaId) {
         try {
-            await this.reiniciarRachasVencidas({ cuentaId });
-            const query = 'SELECT * FROM perfiles WHERE cuenta_id = $1 AND activo = true';
+            const query = `SELECT p.*, ${SQL_RACHA_VIGENTE} AS racha_vigente
+                           FROM perfiles p WHERE p.cuenta_id = $1 AND p.activo = true`;
             const resultado = await pool.query(query, [cuentaId]);
             
             // Transformamos cada fila de la BD en un objeto de nuestra Entidad
@@ -68,27 +74,36 @@ class PerfilRepository {
     // Inserta un nuevo perfil en la base de datos
     async crearPerfil(cuentaId, datosPerfil) {
         try {
-            const query = `
-                INSERT INTO perfiles (cuenta_id, nombre, username, avatar_url, pais, fecha_nacimiento, genero, es_zurdo)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                RETURNING *;
-            `;
-            
-            const values = [
-                cuentaId, 
-                datosPerfil.nombre, 
-                datosPerfil.username, 
-                datosPerfil.avatarUrl || null, 
-                datosPerfil.pais,
-                datosPerfil.fecha_nacimiento || null,
-                datosPerfil.genero || null,
-                datosPerfil.esZurdo === true
-            ];
-            
-            const resultado = await pool.query(query, values);
-            const perfil = resultado.rows[0];
+            const resultado = await pool.query(SQL_INSERTAR_PERFIL, valoresNuevoPerfil(cuentaId, datosPerfil));
+            return aPerfil(resultado.rows[0]);
+        } catch (error) {
+            manejarErrorDB(error, MENSAJES_ERROR_DB.CREAR_PERFIL);
+        }
+    }
 
-            return aPerfil(perfil);
+    // Crea el perfil solo si hay lugar y el nombre no se repite, todo en una transacción.
+    // Se bloquea la fila de la cuenta: dos pedidos simultáneos de la misma cuenta hacen fila
+    // y el segundo ya ve al perfil recién creado por el primero.
+    // Devuelve { perfil }, { limiteAlcanzado: true } o { nombreDuplicado: true }.
+    async crearSiHayLugar(cuentaId, datosPerfil, maximo) {
+        try {
+            return await enTransaccion(async (client) => {
+                await client.query('SELECT id FROM cuentas WHERE id = $1 FOR UPDATE', [cuentaId]);
+
+                const existentes = await client.query(
+                    'SELECT nombre FROM perfiles WHERE cuenta_id = $1 AND activo = true',
+                    [cuentaId]
+                );
+                if (existentes.rows.length >= maximo) return { limiteAlcanzado: true };
+
+                const nombreNuevo = datosPerfil.nombre.toLowerCase();
+                if (existentes.rows.some(fila => fila.nombre.toLowerCase() === nombreNuevo)) {
+                    return { nombreDuplicado: true };
+                }
+
+                const insertado = await client.query(SQL_INSERTAR_PERFIL, valoresNuevoPerfil(cuentaId, datosPerfil));
+                return { perfil: aPerfil(insertado.rows[0]) };
+            });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.CREAR_PERFIL);
         }
@@ -98,45 +113,37 @@ class PerfilRepository {
     // (por ejemplo al sumar XP), y entonces siempre parecería que "ya entró hoy".
     // Guardamos cada día de práctica como un evento 'racha_diaria' en la tabla eventos.
     async actualizarRachaDiaria(perfilId) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            return await enTransaccion(async (client) => {
+                // Días de calendario (hora argentina) desde el último día que sumó racha.
+                // Si nunca sumó, usamos 999 para que arranque una racha nueva.
+                const info = await client.query(`
+                    SELECT p.racha, ${SQL_DIAS_SIN_PRACTICAR} AS dias_pasados
+                    FROM perfiles p
+                    WHERE p.id = $1
+                    FOR UPDATE
+                `, [perfilId]);
 
-            // Días de calendario (hora argentina) desde el último día que sumó racha.
-            // Si nunca sumó, usamos 999 para que arranque una racha nueva.
-            const info = await client.query(`
-                SELECT p.racha, ${SQL_DIAS_SIN_PRACTICAR} AS dias_pasados
-                FROM perfiles p
-                WHERE p.id = $1
-                FOR UPDATE
-            `, [perfilId]);
+                // Solo hubo una lectura: no hay nada que revertir
+                if (info.rows.length === 0) return undefined;
 
-            if (info.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return undefined;
-            }
+                const { racha, dias_pasados } = info.rows[0];
+                if (dias_pasados === 0) {
+                    // Ya sumó racha hoy: no suma ni pierde
+                    return { racha: racha ?? 0, dias_pasados };
+                }
 
-            const { racha, dias_pasados } = info.rows[0];
-            if (dias_pasados === 0) {
-                // Ya sumó racha hoy: no suma ni pierde
-                await client.query('COMMIT');
-                return { racha: racha ?? 0, dias_pasados };
-            }
+                const nuevaRacha = dias_pasados <= DIAS_MAXIMOS_SIN_PRACTICAR ? (racha ?? 0) + 1 : 1;
+                await client.query('UPDATE perfiles SET racha = $1 WHERE id = $2', [nuevaRacha, perfilId]);
+                await client.query(
+                    `INSERT INTO eventos (perfil_id, nombre, datos) VALUES ($1, 'racha_diaria', $2)`,
+                    [perfilId, JSON.stringify({ racha: nuevaRacha })]
+                );
 
-            const nuevaRacha = dias_pasados <= DIAS_MAXIMOS_SIN_PRACTICAR ? (racha ?? 0) + 1 : 1;
-            await client.query('UPDATE perfiles SET racha = $1 WHERE id = $2', [nuevaRacha, perfilId]);
-            await client.query(
-                `INSERT INTO eventos (perfil_id, nombre, datos) VALUES ($1, 'racha_diaria', $2)`,
-                [perfilId, JSON.stringify({ racha: nuevaRacha })]
-            );
-
-            await client.query('COMMIT');
-            return { racha: nuevaRacha, dias_pasados };
+                return { racha: nuevaRacha, dias_pasados };
+            });
         } catch (error) {
-            await client.query('ROLLBACK');
             manejarErrorDB(error, MENSAJES_ERROR_DB.ACTUALIZAR_RACHA);
-        } finally {
-            client.release();
         }
     }
 
@@ -220,8 +227,8 @@ class PerfilRepository {
     // Busca un perfil específico por su ID sin importar su estado
     async obtenerPorId(perfilId) {
         try {
-            await this.reiniciarRachasVencidas({ perfilId });
-            const query = 'SELECT * FROM perfiles WHERE id = $1';
+            const query = `SELECT p.*, ${SQL_RACHA_VIGENTE} AS racha_vigente
+                           FROM perfiles p WHERE p.id = $1`;
             const resultado = await pool.query(query, [perfilId]);
             
             if (resultado.rows.length === 0) {

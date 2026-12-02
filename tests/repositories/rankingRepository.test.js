@@ -28,7 +28,7 @@ describe('RankingRepository.listarDePerfil', () => {
     test('el SQL solo cuenta perfiles activos y desempata por xp, racha y antigüedad', async () => {
         await repo.listarDePerfil('p1');
         assert.match(pool.llamadas[0].sql, /p\.activo = true/);
-        assert.match(pool.llamadas[0].sql, /ORDER BY COALESCE\(p\.xp, 0\) DESC, COALESCE\(p\.racha, 0\) DESC, p\.created_at ASC/);
+        assert.match(pool.llamadas[0].sql, /ORDER BY COALESCE\(p\.xp, 0\) DESC,\s*\(CASE WHEN[\s\S]*THEN 0 ELSE COALESCE\(p\.racha, 0\) END\) DESC, p\.created_at ASC/);
     });
     test('sin filas devuelve []', async () => {
         assert.deepEqual(await repo.listarDePerfil('p1'), []);
@@ -39,18 +39,20 @@ describe('RankingRepository.listarDePerfil', () => {
     });
 });
 
-describe('RankingRepository.existe', () => {
-    test('true si hay fila, con $1 = grupo', async () => {
-        pool.responder(/FROM grupo_rankings/, { rows: [{ '?column?': 1 }] });
-        assert.equal(await repo.existe('g1'), true);
-        assert.deepEqual(pool.llamadas[0].params, ['g1']);
+describe('RankingRepository.obtener', () => {
+    test('devuelve la fila con $1 = grupo y $2 = perfil', async () => {
+        const fila = { nombre: 'Liga', es_privado: false, creador_id: 'p1', solicitud_pendiente: false };
+        pool.responder(/FROM grupo_rankings/, { rows: [fila] });
+        assert.deepEqual(await repo.obtener('g1', 'p1'), fila);
+        assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1']);
+        assert.match(pool.llamadas[0].sql, /COALESCE\(gr\.nombre, c\.nombre\)/);
     });
-    test('false si no hay fila', async () => {
-        assert.equal(await repo.existe('g1'), false);
+    test('null si el grupo no tiene ranking', async () => {
+        assert.equal(await repo.obtener('g1', 'p1'), null);
     });
     test('traduce el error de BD', async () => {
         pool.responder(/grupo_rankings/, errorBD());
-        await assert.rejects(() => repo.existe('g1'), { message: MSG });
+        await assert.rejects(() => repo.obtener('g1', 'p1'), { message: MSG });
     });
 });
 
@@ -78,9 +80,9 @@ describe('RankingRepository.crearConInvitacion', () => {
         assert.deepEqual(pool.llamadas[3].params, ['g1', 'p1', 'Invitó al grupo a un ranking', 'invitacion_ranking']);
         assert.equal(liberados, 1);
     });
-    test('si el grupo ya tenía ranking: ROLLBACK, false y no inserta nada más', async () => {
+    test('si el grupo ya tenía ranking: COMMIT sin escrituras, false y no inserta nada más', async () => {
         assert.equal(await repo.crearConInvitacion('g1', 'p1'), false);
-        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'ROLLBACK']);
+        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'COMMIT']);
         assert.equal(liberados, 1);
     });
     test('error en un paso intermedio: ROLLBACK, libera y lanza el error traducido', async () => {
@@ -93,20 +95,84 @@ describe('RankingRepository.crearConInvitacion', () => {
     });
 });
 
-describe('RankingRepository.agregarParticipante / quitarParticipante', () => {
-    test('agregar inserta con ON CONFLICT DO NOTHING y ($1 grupo, $2 perfil)', async () => {
-        assert.equal(await repo.agregarParticipante('g1', 'p1'), undefined);
-        assert.match(pool.llamadas[0].sql, /ON CONFLICT \(chat_id, perfil_id\) DO NOTHING/);
-        assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1']);
+describe('RankingRepository.entrarOSolicitar', () => {
+    test('sin ranking: devuelve false y no escribe nada', async () => {
+        assert.equal(await repo.entrarOSolicitar('g1', 'p1'), false);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'COMMIT']);
+        assert.match(pool.llamadas[1].sql, /FOR UPDATE/);
+        assert.deepEqual(pool.llamadas[1].params, ['g1']);
+        assert.equal(liberados, 1);
     });
-    test('quitar borra con ($1 grupo, $2 perfil)', async () => {
-        assert.equal(await repo.quitarParticipante('g1', 'p1'), undefined);
+    test('ranking público: entra directo con ON CONFLICT DO NOTHING y ($1 grupo, $2 perfil)', async () => {
+        pool.responder(/FOR UPDATE/, { rows: [{ es_privado: false }] });
+        assert.equal(await repo.entrarOSolicitar('g1', 'p1'), true);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'COMMIT']);
+        assert.match(pool.llamadas[2].sql, /INSERT INTO ranking_participantes/);
+        assert.match(pool.llamadas[2].sql, /ON CONFLICT \(chat_id, perfil_id\) DO NOTHING/);
+        assert.deepEqual(pool.llamadas[2].params, ['g1', 'p1']);
+    });
+    test('ranking privado: deja una solicitud (si no participa ya) en vez de entrar', async () => {
+        pool.responder(/FOR UPDATE/, { rows: [{ es_privado: true }] });
+        assert.equal(await repo.entrarOSolicitar('g1', 'p1'), true);
+        assert.match(pool.llamadas[2].sql, /INSERT INTO ranking_solicitudes/);
+        assert.match(pool.llamadas[2].sql, /WHERE NOT EXISTS/);
+        assert.match(pool.llamadas[2].sql, /ON CONFLICT \(chat_id, perfil_id\) DO NOTHING/);
+        assert.deepEqual(pool.llamadas[2].params, ['g1', 'p1']);
+        assert.ok(!pool.llamadas.some(l => /INSERT INTO ranking_participantes/.test(l.sql)));
+    });
+    test('error: ROLLBACK, libera y lanza el error traducido', async () => {
+        pool.responder(/FOR UPDATE/, errorBD());
+        await assert.rejects(() => repo.entrarOSolicitar('g1', 'p1'), { message: MSG });
+        assert.equal(verbos().at(-1), 'ROLLBACK');
+        assert.equal(liberados, 1);
+    });
+});
+
+describe('RankingRepository.quitarParticipante', () => {
+    test('borra con ($1 grupo, $2 perfil) y devuelve true si había fila', async () => {
+        pool.responder(/DELETE FROM ranking_participantes/, { rows: [], rowCount: 1 });
+        assert.equal(await repo.quitarParticipante('g1', 'p1'), true);
         assert.match(pool.llamadas[0].sql, /DELETE FROM ranking_participantes/);
         assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1']);
     });
-    test('ambos traducen el error de BD', async () => {
+    test('devuelve false si no participaba', async () => {
+        assert.equal(await repo.quitarParticipante('g1', 'p1'), false);
+    });
+    test('traduce el error de BD', async () => {
         pool.responder(/ranking_participantes/, errorBD());
-        await assert.rejects(() => repo.agregarParticipante('g1', 'p1'), { message: MSG });
         await assert.rejects(() => repo.quitarParticipante('g1', 'p1'), { message: MSG });
+    });
+});
+
+describe('RankingRepository.salir', () => {
+    test('sin ranking: solo bloquea y confirma', async () => {
+        assert.equal(await repo.salir('g1', 'p1'), undefined);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'COMMIT']);
+    });
+    test('con ranking: quita solicitud y participación, traspasa o borra el ranking, todo en una transacción', async () => {
+        pool.responder(/FOR UPDATE/, { rows: [{ es_privado: false }] });
+        await repo.salir('g1', 'p1');
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'DELETE', 'DELETE', 'WITH', 'DELETE', 'COMMIT']);
+        assert.match(pool.llamadas[2].sql, /DELETE FROM ranking_solicitudes/);
+        assert.deepEqual(pool.llamadas[2].params, ['g1', 'p1']);
+        assert.match(pool.llamadas[3].sql, /DELETE FROM ranking_participantes/);
+        assert.deepEqual(pool.llamadas[3].params, ['g1', 'p1']);
+        assert.match(pool.llamadas[4].sql, /UPDATE grupo_rankings/);
+        assert.match(pool.llamadas[5].sql, /DELETE FROM grupo_rankings/);
+        assert.equal(liberados, 1);
+    });
+    test('error: ROLLBACK y error traducido', async () => {
+        pool.responder(/FOR UPDATE/, errorBD());
+        await assert.rejects(() => repo.salir('g1', 'p1'), { message: MSG });
+        assert.equal(verbos().at(-1), 'ROLLBACK');
+    });
+});
+
+describe('RankingRepository.crearConInvitacion: si falla el ROLLBACK', () => {
+    test('se propaga el error original traducido, no el del ROLLBACK', async () => {
+        pool.responder(/INSERT INTO grupo_rankings/, errorBD('08006'));
+        pool.responder(/^ROLLBACK/, errorBD('57P01'));
+        await assert.rejects(() => repo.crearConInvitacion('g1', 'p1'), { message: MSG });
+        assert.equal(liberados, 1);
     });
 });

@@ -1,6 +1,6 @@
-import StatusCodes from 'http-status-codes';
 import validadores from '../../helpers/validadores.js';
 import { esCodigoGrupoValido, LARGO_CODIGO_GRUPO } from '../../helpers/codigoGrupo.js';
+import { rechazar, tieneNul, validarIdEnRuta } from './comunes.js';
 
 const MENSAJE_CODIGO_INVALIDO = `El código tiene ${LARGO_CODIGO_GRUPO} letras o números, sin espacios.`;
 
@@ -10,17 +10,12 @@ const MAX_TEXTO_BUSQUEDA = 100;
 const MAX_INTEGRANTES_GRUPO = 50;
 const MAX_MIEMBROS_INVITADOS = MAX_INTEGRANTES_GRUPO - 1; // el creador ocupa un lugar
 
-// Postgres rechaza el carácter NUL en columnas de texto: sin esto terminaría en un 500
-const tieneNul = (texto) => texto.includes('\u0000');
+const MIN_NOMBRE_GRUPO = 3;
+const MAX_NOMBRE_GRUPO = 50;
+const MAX_DESCRIPCION_GRUPO = 200;
+const MAX_MENSAJE_GRUPO = 1000;
 
-const rechazar = (res, message) => res.status(StatusCodes.BAD_REQUEST).json({ success: false, message });
-
-const validarGrupoId = (req, res, next) => {
-    if (!validadores.esIdValido(req.params.grupoId)) {
-        return rechazar(res, "El formato del ID del grupo no es válido.");
-    }
-    next();
-};
+const validarGrupoId = validarIdEnRuta('grupoId', "El formato del ID del grupo no es válido.");
 
 const validarDatosCrearGrupo = (req, res, next) => {
     const { nombre, descripcion, miembroIds, esPrivado } = req.body ?? {};
@@ -33,16 +28,16 @@ const validarDatosCrearGrupo = (req, res, next) => {
         return rechazar(res, "El nombre del grupo es obligatorio.");
     }
     const nombreLimpio = nombre.trim();
-    if (nombreLimpio.length < 3 || nombreLimpio.length > 50) {
-        return rechazar(res, "El nombre del grupo debe tener entre 3 y 50 caracteres.");
+    if (nombreLimpio.length < MIN_NOMBRE_GRUPO || nombreLimpio.length > MAX_NOMBRE_GRUPO) {
+        return rechazar(res, `El nombre del grupo debe tener entre ${MIN_NOMBRE_GRUPO} y ${MAX_NOMBRE_GRUPO} caracteres.`);
     }
 
     if (descripcion !== undefined && descripcion !== null && (typeof descripcion !== 'string' || tieneNul(descripcion))) {
         return rechazar(res, "La descripción no es válida.");
     }
     const descripcionLimpia = descripcion?.trim() || null;
-    if (descripcionLimpia && descripcionLimpia.length > 200) {
-        return rechazar(res, "La descripción puede tener hasta 200 caracteres.");
+    if (descripcionLimpia && descripcionLimpia.length > MAX_DESCRIPCION_GRUPO) {
+        return rechazar(res, `La descripción puede tener hasta ${MAX_DESCRIPCION_GRUPO} caracteres.`);
     }
 
     const errorMiembros = validarMiembroIds(miembroIds, req.params.id);
@@ -147,14 +142,15 @@ const validarDatosMensajeGrupo = (req, res, next) => {
         return rechazar(res, "El mensaje no es válido.");
     }
     const contenidoLimpio = contenido.trim();
-    if (contenidoLimpio.length < 1 || contenidoLimpio.length > 1000) {
-        return rechazar(res, "El mensaje debe tener entre 1 y 1000 caracteres.");
+    if (contenidoLimpio.length < 1 || contenidoLimpio.length > MAX_MENSAJE_GRUPO) {
+        return rechazar(res, `El mensaje debe tener entre 1 y ${MAX_MENSAJE_GRUPO} caracteres.`);
     }
 
     req.body = { contenido: contenidoLimpio };
     next();
 };
 
+// rechazar y tieneNul viven en comunes.js; se re-exportan por compatibilidad
 export {
     rechazar,
     tieneNul,

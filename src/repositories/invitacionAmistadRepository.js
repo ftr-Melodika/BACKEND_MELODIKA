@@ -1,4 +1,5 @@
 import { pool } from '../database/db.js';
+import { enTransaccion } from '../database/enTransaccion.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
 
@@ -35,21 +36,17 @@ class InvitacionAmistadRepository {
 
     // Revoca el token activo y crea uno nuevo. Devuelve null si una regeneración simultánea ganó.
     async reemplazar(perfilId, token) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
-            await client.query(
-                'UPDATE invitaciones_amistad SET activo = false WHERE perfil_id = $1 AND activo = true',
-                [perfilId]
-            );
-            const resultado = await client.query(INSERTAR_SI_NO_HAY_ACTIVA, [perfilId, token]);
-            await client.query('COMMIT');
-            return resultado.rows[0]?.token ?? null;
+            return await enTransaccion(async (client) => {
+                await client.query(
+                    'UPDATE invitaciones_amistad SET activo = false WHERE perfil_id = $1 AND activo = true',
+                    [perfilId]
+                );
+                const resultado = await client.query(INSERTAR_SI_NO_HAY_ACTIVA, [perfilId, token]);
+                return resultado.rows[0]?.token ?? null;
+            });
         } catch (error) {
-            await client.query('ROLLBACK');
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_INVITACIONES);
-        } finally {
-            client.release();
         }
     }
 

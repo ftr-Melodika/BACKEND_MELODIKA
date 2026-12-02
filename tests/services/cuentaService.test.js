@@ -1,7 +1,7 @@
 import { test, mock, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-// Supabase y repositorio falsos: nada sale a la red ni toca la base.
+// Repositorios falsos: nada sale a la red ni toca la base.
 const auth = {};          // comportamiento del cliente de login/refresh (authClient)
 const compartido = {};    // comportamiento del cliente compartido (supabase)
 const repo = { eliminarPorAuthId: async () => {} };
@@ -11,29 +11,28 @@ const resetAuth = () => {
     auth.signInWithPassword = async () => ({ data: { session: null, user: null }, error: null });
     auth.refreshSession = async () => ({ data: { session: null }, error: null });
     auth.updateUser = async () => ({ error: null });
+    auth.cerrarSesion = async () => ({ error: null });
     compartido.signUp = async () => ({ data: { user: null }, error: null });
     repo.eliminarPorAuthId = async () => {};
 };
 resetAuth();
 
-const crearCliente = () => {
-    const cliente = {
-        auth: {
-            signInWithPassword: (...a) => auth.signInWithPassword(...a),
-            refreshSession: (...a) => auth.refreshSession(...a),
-            updateUser: (...a) => auth.updateUser(...a),
-        },
-    };
-    clientesCreados.push(cliente);
-    return cliente;
-};
 const url = (p) => new URL(p, import.meta.url).href;
-mock.module(url('../../src/database/supabase.js'), {
-    namedExports: {
-        supabase: { auth: { signUp: (...a) => compartido.signUp(...a) } },
-        crearClienteAuth: crearCliente,
-    },
-});
+// El repositorio de auth falso reparte a los mismos comportamientos que antes simulaba el SDK.
+class AuthRepositoryFalso {
+    crearCliente() { const cliente = {}; clientesCreados.push(cliente); return cliente; }
+    iniciarSesion(email, password, cliente) { return auth.signInWithPassword({ email, password }, cliente); }
+    refrescarSesion(refreshToken) { return auth.refreshSession({ refresh_token: refreshToken }); }
+    registrar(d) {
+        return compartido.signUp({
+            email: d.email, password: d.password,
+            options: { data: { nombre: d.nombre, apellido: d.apellido, telefono: d.telefono } },
+        });
+    }
+    cerrarSesion(accessToken, refreshToken) { return auth.cerrarSesion(accessToken, refreshToken); }
+    actualizarPassword(cliente, passwordNueva) { return auth.updateUser({ password: passwordNueva }); }
+}
+mock.module(url('../../src/repositories/authRepository.js'), { defaultExport: AuthRepositoryFalso });
 class CuentaRepositoryFalso {
     eliminarPorAuthId(...a) { return repo.eliminarPorAuthId(...a); }
 }
@@ -160,11 +159,12 @@ test('confirmarPassword correcta devuelve la sesión y usa el email del usuario'
     assert.deepEqual(args, { email: 'a@a.com', password: 'ok' });
 });
 
-test('confirmarPassword usa el cliente que se le pase', async () => {
-    let usado = false;
-    const cliente = { auth: { signInWithPassword: async () => { usado = true; return { data: { session: SESION }, error: null }; } } };
+test('confirmarPassword le pasa al repositorio el cliente que recibe', async () => {
+    let recibido;
+    auth.signInWithPassword = async (_a, cliente) => { recibido = cliente; return { data: { session: SESION }, error: null }; };
+    const cliente = {};
     await servicio.confirmarPassword(usuarioEmail, 'ok', cliente);
-    assert.equal(usado, true);
+    assert.equal(recibido, cliente);
 });
 
 // ---------- eliminarCuenta ----------
@@ -235,4 +235,25 @@ test('cambiarPassword propaga el error de Supabase al actualizar', async () => {
         assert.equal(e.status, 422);
         return true;
     });
+});
+
+test('cerrarSesion: delega en el repositorio y avisa que se cerró', async () => {
+    let args;
+    auth.cerrarSesion = async (...a) => { args = a; return { error: null }; };
+    assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: true });
+    assert.deepEqual(args, ['AT', 'RT']);
+});
+
+test('cerrarSesion: sin ningún token no llama a Supabase', async () => {
+    let llamado = false;
+    auth.cerrarSesion = async () => { llamado = true; return { error: null }; };
+    assert.deepEqual(await servicio.cerrarSesion(null, null), { cerrada: false });
+    assert.equal(llamado, false);
+});
+
+test('cerrarSesion es idempotente: si Supabase da error o se cae, no lanza', async () => {
+    auth.cerrarSesion = async () => ({ error: { message: 'token vencido' } });
+    assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: false });
+    auth.cerrarSesion = async () => { throw new Error('sin red'); };
+    assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: false });
 });

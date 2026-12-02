@@ -83,37 +83,33 @@ class GrupoRepository {
     // codigo: null para un grupo público. Devuelve el id del grupo, null si el nombre ya está en uso,
     // o CODIGO_REPETIDO si el código ya lo tiene otro grupo.
     async crear(perfilId, nombre, descripcion, miembroIds = [], codigo = null) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
-            const creado = await client.query(
-                `INSERT INTO chats (es_grupo, nombre, descripcion, creador_id, es_privado, codigo)
-                 VALUES (true, $1, $2, $3, $4, $5)
-                 RETURNING id`,
-                [nombre, descripcion, perfilId, codigo !== null, codigo]
-            );
-            const grupoId = creado.rows[0].id;
-            await client.query(
-                `INSERT INTO chat_participantes (chat_id, perfil_id, rol) VALUES ($1, $2, '${ROL_ADMIN}')`,
-                [grupoId, perfilId]
-            );
-            if (miembroIds.length > 0) {
-                await client.query(
-                    `INSERT INTO chat_participantes (chat_id, perfil_id, rol)
-                     SELECT $1, miembro_id, '${ROL_MIEMBRO}' FROM unnest($2::uuid[]) AS miembro_id`,
-                    [grupoId, miembroIds]
+            return await enTransaccion(async (client) => {
+                const creado = await client.query(
+                    `INSERT INTO chats (es_grupo, nombre, descripcion, creador_id, es_privado, codigo)
+                     VALUES (true, $1, $2, $3, $4, $5)
+                     RETURNING id`,
+                    [nombre, descripcion, perfilId, codigo !== null, codigo]
                 );
-            }
-            await client.query('COMMIT');
-            return grupoId;
+                const grupoId = creado.rows[0].id;
+                await client.query(
+                    `INSERT INTO chat_participantes (chat_id, perfil_id, rol) VALUES ($1, $2, '${ROL_ADMIN}')`,
+                    [grupoId, perfilId]
+                );
+                if (miembroIds.length > 0) {
+                    await client.query(
+                        `INSERT INTO chat_participantes (chat_id, perfil_id, rol)
+                         SELECT $1, miembro_id, '${ROL_MIEMBRO}' FROM unnest($2::uuid[]) AS miembro_id`,
+                        [grupoId, miembroIds]
+                    );
+                }
+                return grupoId;
+            });
         } catch (error) {
-            await client.query('ROLLBACK');
             if (error.code === UNIQUE_VIOLATION) {
                 return error.constraint === INDICE_CODIGO_UNICO ? CODIGO_REPETIDO : null;
             }
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);
-        } finally {
-            client.release();
         }
     }
 

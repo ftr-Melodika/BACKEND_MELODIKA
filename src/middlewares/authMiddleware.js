@@ -8,6 +8,9 @@ import { CacheTemporal } from '../helpers/cacheTemporal.js';
 const SEGUNDOS_CACHE_TOKEN = 60;
 const tokensVerificados = new CacheTemporal({ duracionMs: SEGUNDOS_CACHE_TOKEN * 1000, maximo: 1000 });
 
+// Saca un token de la memoria (por ejemplo al cerrar sesión, para que no siga sirviendo ese minuto)
+export const olvidarToken = (token) => tokensVerificados.entradas.delete(token);
+
 const verificarToken = async (req, res, next) => {
     const authHeader = req.headers.authorization;
 

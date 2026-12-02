@@ -149,3 +149,11 @@ test('PUT estrellas de una canción inexistente -> 404', async () => {
     const r = await app.pedir('PUT', `/api/canciones/perfil/${PERFIL}/no-existe/estrellas`, { body: { estrellas: 1 } });
     assert.equal(r.status, 404);
 });
+
+test('GET /api/canciones/:id con id mal formado -> 400 y el service no se llama', async () => {
+    const antes = servicio.obtenerCancion.mock.callCount();
+    const r = await app.pedir('GET', '/api/canciones/Mala%20Id');
+    assert.equal(r.status, 400);
+    assert.deepEqual(r.json, { success: false, message: 'El formato del ID de la canción no es válido.' });
+    assert.equal(servicio.obtenerCancion.mock.callCount(), antes);
+});

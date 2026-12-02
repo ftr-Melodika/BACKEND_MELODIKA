@@ -1,15 +1,14 @@
 import status from "http-status-codes";
 import { Router } from "express";
-import CursoService from "../services/cursoService.js";
+import { cursoService } from "../services/cursoService.js";
 import verificarToken from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
-import { validarOmitida } from "../middlewares/validadores/validarDatosCurso.js";
+import { validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida } from "../middlewares/validadores/validarDatosCurso.js";
 
 const router = Router();
-const cursoService = new CursoService();
 
 // GET: Lista todos los cursos del perfil
-router.get("/perfil/:perfilId", verificarToken, catchAsync(async (req, res) => {
+router.get("/perfil/:perfilId", verificarToken, validarPerfilIdCurso, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
        #swagger.summary = 'Listar catálogo de cursos' */
     
@@ -27,7 +26,7 @@ router.get("/perfil/:perfilId", verificarToken, catchAsync(async (req, res) => {
 }));
 
 // GET: Resumen de progreso del perfil (XP, racha, lecciones y curso actual)
-router.get("/perfil/:perfilId/progreso", verificarToken, catchAsync(async (req, res) => {
+router.get("/perfil/:perfilId/progreso", verificarToken, validarPerfilIdCurso, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
        #swagger.summary = 'Resumen de progreso del perfil' */
 
@@ -44,7 +43,7 @@ router.get("/perfil/:perfilId/progreso", verificarToken, catchAsync(async (req, 
 }));
 
 // GET: Detalle de un curso con sus lecciones
-router.get("/perfil/:perfilId/curso/:cursoId", verificarToken, catchAsync(async (req, res) => {
+router.get("/perfil/:perfilId/curso/:cursoId", verificarToken, validarPerfilIdCurso, validarCursoId, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
        #swagger.summary = 'Detalle de curso y lecciones' */
     
@@ -53,9 +52,6 @@ router.get("/perfil/:perfilId/curso/:cursoId", verificarToken, catchAsync(async 
 
     const detalleCurso = await cursoService.obtenerDetalleCurso(authId, cursoId, perfilId);
 
-    if (!detalleCurso) {
-        throw new Error("Curso no encontrado.");
-    }
     return res.status(status.OK).json({
         success: true,
         message: "Detalle del curso obtenido exitosamente.",
@@ -64,7 +60,7 @@ router.get("/perfil/:perfilId/curso/:cursoId", verificarToken, catchAsync(async 
 }));
 
 // POST: Completar una lección
-router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", verificarToken, validarOmitida, catchAsync(async (req, res) => {
+router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", verificarToken, validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
        #swagger.summary = 'Completar lección / ejercicio'
        #swagger.description = 'Body opcional: { "omitida": true } saltea la lección: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez.' */
@@ -90,7 +86,7 @@ router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", v
 }));
 
 // POST: Completar un curso
-router.post("/perfil/:perfilId/curso/:cursoId/completar", verificarToken, catchAsync(async (req, res) => {
+router.post("/perfil/:perfilId/curso/:cursoId/completar", verificarToken, validarPerfilIdCurso, validarCursoId, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
        #swagger.summary = 'Marcar curso como completado' */
     

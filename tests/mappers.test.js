@@ -4,7 +4,7 @@ import { mapCursoError } from '../src/helpers/mapperErrores/cursoErrores.js';
 import { mapCancionError } from '../src/helpers/mapperErrores/cancionErrores.js';
 import { mapPerfilError } from '../src/helpers/mapperErrores/perfilErrores.js';
 import { mapRankingError } from '../src/helpers/mapperErrores/rankingErrores.js';
-import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError } from '../src/helpers/mapperErrores/cuentaErrores.js';
+import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError } from '../src/helpers/mapperErrores/cuentaErrores.js';
 import { traducirErrorDB } from '../src/helpers/mapperErrores/erroresComunes.js';
 
 test('errores comunes de la base: conexión caída, ID inválido, sin código conocido', () => {
@@ -57,4 +57,29 @@ test('eliminar cuenta y cambiar contraseña: faltante, incorrecta y sin contrase
     assert.equal(mapCambiarPasswordError(new Error('Contraseña incorrecta')).mensajeUsuario, 'La contraseña actual es incorrecta.');
     assert.equal(mapCambiarPasswordError(new Error('La cuenta no usa contraseña')).codigoEstado, 400);
     assert.equal(mapCambiarPasswordError(new Error('otra cosa')).codigoEstado, 500);
+});
+
+test('perfiles: operación fallida de perfiles se traduce a 500 con texto propio', () => {
+    const r = mapPerfilError(new Error('No se pudo completar la operación con los perfiles.'));
+    assert.equal(r.codigoEstado, 500);
+    assert.equal(r.mensajeUsuario, 'Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde.');
+});
+
+test('refresh: sesión inválida -> 401 con el mismo texto de siempre', () => {
+    const r = mapRefrescarError(Object.assign(new Error('Sesión inválida, iniciá sesión de nuevo'), { status: 401 }));
+    assert.deepEqual(r, { codigoEstado: 401, mensajeUsuario: 'Sesión inválida, iniciá sesión de nuevo' });
+    assert.equal(mapRefrescarError(new Error('boom')).codigoEstado, 500);
+});
+
+test('cursos: errores de acceso al perfil se traducen por erroresComunes', () => {
+    assert.equal(mapCursoError(new Error('El perfil no existe')).codigoEstado, 404);
+    assert.equal(mapCursoError(new Error('Acceso denegado al perfil')).codigoEstado, 403);
+    assert.equal(mapCursoError(new Error('El perfil se encuentra eliminado')).codigoEstado, 400);
+    assert.equal(mapCursoError(new Error('Cuenta no encontrada')).codigoEstado, 404);
+});
+
+test('mapRankingError: cambios inválidos -> 400 con mensaje claro', () => {
+    const r = mapRankingError(Object.assign(new Error('Los cambios del ranking no son válidos'), { status: 400 }));
+    assert.equal(r.codigoEstado, 400);
+    assert.match(r.mensajeUsuario, /nombre/);
 });

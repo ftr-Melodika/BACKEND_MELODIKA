@@ -2,12 +2,13 @@ import status from 'http-status-codes';
 import RankingRepository from '../repositories/rankingRepository.js';
 import perfilService from './perfilService.js';
 import grupoService from './grupoService.js';
+import { mismoPerfil } from '../helpers/relacionAmistad.js';
 
 const rankingRepository = new RankingRepository();
 
-const mismoPerfil = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-
 const errorConEstado = (mensaje, codigoEstado) => Object.assign(new Error(mensaje), { status: codigoEstado });
+
+const MENSAJE_CAMBIOS_INVALIDOS = "Los cambios del ranking no son válidos";
 
 const errorSinRanking = () => errorConEstado("El grupo todavía no tiene un ranking", status.NOT_FOUND);
 
@@ -48,8 +49,6 @@ class RankingService {
             return DETALLE_SIN_RANKING;
         }
         const esCreador = mismoPerfil(ranking.creador_id, perfilId);
-        // Así nadie aparece con una racha que ya venció
-        await perfilService.reiniciarRachasVencidas();
         const [participantes, solicitudes] = await Promise.all([
             rankingRepository.listarParticipantes(grupoId),
             esCreador ? rankingRepository.listarSolicitudes(grupoId) : [],
@@ -102,7 +101,22 @@ class RankingService {
         return this._armarDetalle(grupoId, perfilId);
     }
 
+    // Segunda barrera (la primera es el validador de la ruta): debe haber algo que cambiar y con el tipo correcto
+    _exigirCambiosValidos(cambios) {
+        const { nombre, esPrivado } = cambios ?? {};
+        if (nombre === undefined && esPrivado === undefined) {
+            throw errorConEstado(MENSAJE_CAMBIOS_INVALIDOS, status.BAD_REQUEST);
+        }
+        if (nombre !== undefined && nombre !== null && typeof nombre !== 'string') {
+            throw errorConEstado(MENSAJE_CAMBIOS_INVALIDOS, status.BAD_REQUEST);
+        }
+        if (esPrivado !== undefined && typeof esPrivado !== 'boolean') {
+            throw errorConEstado(MENSAJE_CAMBIOS_INVALIDOS, status.BAD_REQUEST);
+        }
+    }
+
     async editar(authId, perfilId, grupoId, cambios) {
+        this._exigirCambiosValidos(cambios);
         await this._exigirCreador(authId, perfilId, grupoId);
         await rankingRepository.actualizar(grupoId, cambios);
         return this._armarDetalle(grupoId, perfilId);

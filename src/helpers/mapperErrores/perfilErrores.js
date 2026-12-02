@@ -23,10 +23,6 @@ export function mapPerfilError(error) {
     let mensajeUsuario;
 
     switch (error.message) {
-        case "Sesion expirada":
-            mensajeUsuario = "Tu sesión expiró. Volvé a iniciar sesión.";
-            codigoEstado = status.UNAUTHORIZED;
-            break;
         case "Perfil no encontrado o no autorizado":
             mensajeUsuario = "El perfil que intentas eliminar no existe o no tienes permisos para hacerlo.";
             codigoEstado = status.NOT_FOUND;
@@ -49,6 +45,7 @@ export function mapPerfilError(error) {
             mensajeUsuario = "No se encontró el perfil para actualizar la racha.";
             codigoEstado = status.NOT_FOUND;
             break;
+        case "No se pudo completar la operación con los perfiles.":
         case "No se pudo procesar la racha.":
         case "No se pudo guardar el mensaje.":
             mensajeUsuario = "Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde.";

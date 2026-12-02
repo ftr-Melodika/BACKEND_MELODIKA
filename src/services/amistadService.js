@@ -1,15 +1,12 @@
 import AmistadRepository from '../repositories/amistadRepository.js';
-import PerfilRepository from '../repositories/PerfilesRepository.js';
-import CursoService from './cursoService.js';
+import { cursoService } from './cursoService.js';
 import perfilService from './perfilService.js';
 import invitacionAmistadService from './invitacionAmistadService.js';
-import { mismoPerfil, describirRelacion } from '../helpers/relacionAmistad.js';
+import { mismoPerfil, describirRelacion, ESTADO_ACEPTADA, ESTADO_RECHAZADA, RELACION_AMIGOS } from '../helpers/relacionAmistad.js';
 
 const amistadRepository = new AmistadRepository();
-const perfilRepository = new PerfilRepository();
-const cursoService = new CursoService();
 
-const ESTADO_POR_ACCION = { aceptar: 'aceptada', rechazar: 'rechazada' };
+const ESTADO_POR_ACCION = { aceptar: ESTADO_ACEPTADA, rechazar: ESTADO_RECHAZADA };
 
 const aPerfilResumido = (fila) => ({
     amistadId: fila.amistad_id,
@@ -26,7 +23,7 @@ class AmistadService {
         if (token) {
             return invitacionAmistadService.obtenerDuenoDelToken(token);
         }
-        const perfil = await perfilRepository.obtenerActivoPorUsername(username);
+        const perfil = await perfilService.buscarActivoPorUsername(username);
         if (!perfil) {
             throw new Error("No existe un perfil con ese username");
         }
@@ -34,7 +31,7 @@ class AmistadService {
     }
 
     async _obtenerPerfilActivo(perfilId) {
-        const perfil = await perfilRepository.obtenerPorId(perfilId);
+        const perfil = await perfilService.obtenerPorId(perfilId);
         if (!perfil || perfil.activo !== true) {
             throw new Error("El perfil no existe");
         }
@@ -58,7 +55,7 @@ class AmistadService {
         const esPropio = mismoPerfil(perfilId, otro.id);
         const amistad = esPropio ? null : await amistadRepository.obtenerEntre(perfilId, otro.id);
         const relacion = describirRelacion(amistad, perfilId);
-        const puedeVerEstadisticas = otro.esPublico || esPropio || relacion.estado === 'amigos';
+        const puedeVerEstadisticas = otro.esPublico || esPropio || relacion.estado === RELACION_AMIGOS;
 
         const datos = {
             id: otro.id,
@@ -102,7 +99,7 @@ class AmistadService {
             return { amistadId: amistad.id, estado: amistad.estado };
         }
 
-        if (existente?.estado === 'aceptada') {
+        if (existente?.estado === ESTADO_ACEPTADA) {
             throw new Error("Ya son amigos");
         }
         if (existente && mismoPerfil(existente.perfil_1_id, perfilId)) {
@@ -150,10 +147,15 @@ class AmistadService {
         const amistad = await this._obtenerAmistad(amistadId);
         const participa = mismoPerfil(amistad.perfil_1_id, perfilId) || mismoPerfil(amistad.perfil_2_id, perfilId);
         // Una rechazada no se le informa al emisor, así que para él no existe
-        if (participa && amistad.estado === 'rechazada') {
+        if (participa && amistad.estado === ESTADO_RECHAZADA) {
             throw new Error("Solicitud no encontrada");
         }
         throw new Error("No podés eliminar esta solicitud");
+    }
+
+    // Usado por grupoService: de los ids dados, devuelve los que son amigos del perfil
+    async filtrarAmigos(perfilId, ids) {
+        return amistadRepository.filtrarAmigos(perfilId, ids);
     }
 
     async listarAmigos(authId, perfilId) {
