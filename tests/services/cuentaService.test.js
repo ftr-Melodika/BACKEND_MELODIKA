@@ -11,6 +11,7 @@ const resetAuth = () => {
     auth.signInWithPassword = async () => ({ data: { session: null, user: null }, error: null });
     auth.refreshSession = async () => ({ data: { session: null }, error: null });
     auth.updateUser = async () => ({ error: null });
+    auth.cerrarSesion = async () => ({ error: null });
     compartido.signUp = async () => ({ data: { user: null }, error: null });
     repo.eliminarPorAuthId = async () => {};
 };
@@ -28,6 +29,7 @@ class AuthRepositoryFalso {
             options: { data: { nombre: d.nombre, apellido: d.apellido, telefono: d.telefono } },
         });
     }
+    cerrarSesion(accessToken, refreshToken) { return auth.cerrarSesion(accessToken, refreshToken); }
     actualizarPassword(cliente, passwordNueva) { return auth.updateUser({ password: passwordNueva }); }
 }
 mock.module(url('../../src/repositories/authRepository.js'), { defaultExport: AuthRepositoryFalso });
@@ -233,4 +235,25 @@ test('cambiarPassword propaga el error de Supabase al actualizar', async () => {
         assert.equal(e.status, 422);
         return true;
     });
+});
+
+test('cerrarSesion: delega en el repositorio y avisa que se cerró', async () => {
+    let args;
+    auth.cerrarSesion = async (...a) => { args = a; return { error: null }; };
+    assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: true });
+    assert.deepEqual(args, ['AT', 'RT']);
+});
+
+test('cerrarSesion: sin ningún token no llama a Supabase', async () => {
+    let llamado = false;
+    auth.cerrarSesion = async () => { llamado = true; return { error: null }; };
+    assert.deepEqual(await servicio.cerrarSesion(null, null), { cerrada: false });
+    assert.equal(llamado, false);
+});
+
+test('cerrarSesion es idempotente: si Supabase da error o se cae, no lanza', async () => {
+    auth.cerrarSesion = async () => ({ error: { message: 'token vencido' } });
+    assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: false });
+    auth.cerrarSesion = async () => { throw new Error('sin red'); };
+    assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: false });
 });

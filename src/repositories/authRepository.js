@@ -3,6 +3,9 @@ import { supabase, crearClienteAuth } from '../database/supabase.js';
 // Cliente solo para login/refresh (ver database/supabase.js)
 const authClient = crearClienteAuth();
 
+// Supabase exige un valor de refresh token para armar la sesión, aunque el access token siga vigente
+const REFRESH_TOKEN_NO_ENVIADO = 'sin-refresh-token';
+
 // Envuelve las llamadas de Supabase Auth. Devuelve el resultado crudo { data, error }:
 // el service decide cómo lanzar los errores.
 class AuthRepository {
@@ -17,6 +20,18 @@ class AuthRepository {
 
     refrescarSesion(refreshToken) {
         return authClient.auth.refreshSession({ refresh_token: refreshToken });
+    }
+
+    // Cierra la sesión del dispositivo: el refresh token de esa sesión deja de servir.
+    // scope 'local' = solo esta sesión (no desloguea los otros dispositivos del usuario).
+    // Con access token se arma la sesión con él; sin access token (venció) se recupera con el refresh token.
+    async cerrarSesion(accessToken, refreshToken) {
+        const cliente = crearClienteAuth();
+        const { error } = accessToken
+            ? await cliente.auth.setSession({ access_token: accessToken, refresh_token: refreshToken ?? REFRESH_TOKEN_NO_ENVIADO })
+            : await cliente.auth.refreshSession({ refresh_token: refreshToken });
+        if (error) return { error };
+        return cliente.auth.signOut({ scope: 'local' });
     }
 
     registrar({ email, password, nombre, apellido, telefono }) {

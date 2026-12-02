@@ -9,6 +9,8 @@ const crearCliente = () => ({
         signInWithPassword: async (a) => { llamadas.push(['signIn', a]); return respuesta; },
         refreshSession: async (a) => { llamadas.push(['refresh', a]); return respuesta; },
         updateUser: async (a) => { llamadas.push(['update', a]); return respuesta; },
+        setSession: async (a) => { llamadas.push(['setSession', a]); return respuesta.ok ?? { error: null }; },
+        signOut: async (a) => { llamadas.push(['signOut', a]); return { error: null }; },
     },
 });
 const url = (p) => new URL(p, import.meta.url).href;
@@ -53,4 +55,26 @@ test('actualizarPassword delega en updateUser del cliente dado', async () => {
     const cliente = repo.crearCliente();
     assert.equal(await repo.actualizarPassword(cliente, 'nueva'), respuesta);
     assert.deepEqual(llamadas[0], ['update', { password: 'nueva' }]);
+});
+
+test('cerrarSesion con access token: arma la sesión con él y cierra solo esta sesión (scope local)', async () => {
+    llamadas.length = 0;
+    const r = await repo.cerrarSesion('AT', 'RT');
+    assert.deepEqual(r, { error: null });
+    assert.deepEqual(llamadas, [
+        ['setSession', { access_token: 'AT', refresh_token: 'RT' }],
+        ['signOut', { scope: 'local' }],
+    ]);
+});
+
+test('cerrarSesion sin refresh token manda un valor de relleno (Supabase lo exige)', async () => {
+    llamadas.length = 0;
+    await repo.cerrarSesion('AT', null);
+    assert.equal(llamadas[0][1].refresh_token, 'sin-refresh-token');
+});
+
+test('cerrarSesion sin access token (venció): recupera la sesión con el refresh token y la cierra', async () => {
+    llamadas.length = 0;
+    await repo.cerrarSesion(null, 'RT');
+    assert.deepEqual(llamadas[0], ['refresh', { refresh_token: 'RT' }]);
 });

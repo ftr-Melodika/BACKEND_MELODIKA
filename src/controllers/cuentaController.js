@@ -4,8 +4,9 @@ import CuentaService from "../services/cuentaService.js";
 import validarRegistro from "../middlewares/validadores/validarDatosRegistro.js";
 import validarLogin from "../middlewares/validadores/validarDatosLogin.js";
 import validarRefreshToken from "../middlewares/validadores/validarDatosRefresh.js";
+import validarDatosLogout from "../middlewares/validadores/validarDatosLogout.js";
 import validarCambioPassword from "../middlewares/validadores/validarCambioPassword.js";
-import verificarToken from "../middlewares/authMiddleware.js";
+import verificarToken, { olvidarToken } from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
 
 const router = Router();
@@ -121,6 +122,28 @@ router.post("/refresh", validarRefreshToken, catchAsync(async (req, res) => {
             refreshToken: resultado.refreshToken,
             expiresAt: resultado.expiresAt,
         }
+    });
+}));
+
+// Sin verificarToken a propósito: cerrar sesión tiene que responder 200 aunque el token ya haya vencido
+router.post("/logout", validarDatosLogout, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Cerrar sesión: invalida el refresh token (idempotente, siempre 200)'
+       #swagger.parameters['authorization'] = { in: 'header', description: 'Bearer <token de acceso> (opcional si se manda refreshToken)' }
+       #swagger.requestBody = {
+           content: { "application/json": { schema: { type: "object", properties: { refreshToken: { type: "string" } } } } }
+       } */
+    const authHeader = req.headers.authorization;
+    const accessToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+    const refreshToken = req.body?.refreshToken?.trim() || null;
+
+    if (accessToken) olvidarToken(accessToken);
+    await cuentaService.cerrarSesion(accessToken, refreshToken);
+
+    res.status(status.OK).json({
+        success: true,
+        message: "Sesión cerrada correctamente.",
+        data: null
     });
 }));
 

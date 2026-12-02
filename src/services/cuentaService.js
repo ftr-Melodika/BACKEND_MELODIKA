@@ -46,6 +46,17 @@ class CuentaService {
         return armarSesion(data.session);
     }
 
+    // Cierra la sesión: invalida el refresh token en Supabase. Es idempotente: si el token ya venció,
+    // ya estaba cerrado o Supabase falla, no se lanza error (el cliente igual cierra su sesión local).
+    async cerrarSesion(accessToken, refreshToken) {
+        if (!accessToken && !refreshToken) return { cerrada: false };
+        try {
+            const { error } = await authRepository.cerrarSesion(accessToken, refreshToken);
+            return { cerrada: !error };
+        } catch {
+            return { cerrada: false };
+        }
+    }
 
     async registrar(cuentaData) {
         const { data, error } = await authRepository.registrar(cuentaData);
