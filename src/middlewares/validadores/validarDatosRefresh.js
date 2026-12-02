@@ -1,10 +1,10 @@
-import StatusCodes from 'http-status-codes';
+import { rechazar } from './comunes.js';
 
 const validarRefreshToken = (req, res, next) => {
     const { refreshToken } = req.body ?? {};
 
     if (typeof refreshToken !== 'string' || !refreshToken.trim()) {
-        return res.status(StatusCodes.BAD_REQUEST).json({ success: false, message: "refreshToken requerido" });
+        return rechazar(res, "refreshToken requerido");
     }
     next();
 };

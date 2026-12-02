@@ -127,6 +127,10 @@ describe('CursoRepository consultas de progreso', () => {
         assert.match(pool.llamadas[0].sql, /INSERT INTO progreso_cursos/);
         assert.deepEqual(pool.llamadas[0].params, ['p1', 'c1']);
     });
+    test('registrarCursoCompletado tolera el doble pedido: ON CONFLICT (perfil_id, curso_id) DO NOTHING', async () => {
+        await repo.registrarCursoCompletado('p1', 'c1');
+        assert.match(pool.llamadas[0].sql, /ON CONFLICT \(perfil_id, curso_id\) DO NOTHING/);
+    });
     test('registrarOmision inserta omitida=true con ($1, $2) y no devuelve nada', async () => {
         assert.equal(await repo.registrarOmision('p1', 'e1'), undefined);
         assert.match(pool.llamadas[0].sql, /VALUES \(\$1, \$2, true, true\)/);
@@ -161,9 +165,9 @@ describe('CursoRepository.registrarProgresoYSumarXP', () => {
         pool.responder(/INSERT INTO progreso_ejercicios/, { rows: [{ perfil_id: 'p1' }], rowCount: 1 });
         assert.equal(await repo.registrarProgresoYSumarXP('p1', 'e1', 50), 50);
     });
-    test('si otro pedido ya guardó la lección: ROLLBACK, no suma XP y devuelve null', async () => {
+    test('si otro pedido ya guardó la lección: COMMIT sin escrituras, no suma XP y devuelve null', async () => {
         assert.equal(await repo.registrarProgresoYSumarXP('p1', 'e1', 50), null);
-        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'ROLLBACK']);
+        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'COMMIT']);
         assert.equal(liberados, 1);
     });
     test('error (p. ej. ya completado): ROLLBACK, libera y lanza el error traducido', async () => {
@@ -188,9 +192,9 @@ describe('CursoRepository.recuperarXPDeOmision', () => {
         assert.deepEqual(pool.llamadas[2].params, [30, 'p1']);
         assert.equal(liberados, 1);
     });
-    test('si ya no estaba omitida: ROLLBACK y null, sin sumar XP', async () => {
+    test('si ya no estaba omitida: COMMIT sin escrituras y null, sin sumar XP', async () => {
         assert.equal(await repo.recuperarXPDeOmision('p1', 'e1', 30), null);
-        assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'ROLLBACK']);
+        assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'COMMIT']);
         assert.equal(liberados, 1);
     });
     test('si el UPDATE de xp no devuelve fila, devuelve el xp ganado', async () => {
@@ -201,6 +205,75 @@ describe('CursoRepository.recuperarXPDeOmision', () => {
         pool.responder(/SET omitida = false/, { rows: [{ id: 'x' }] });
         pool.responder(/UPDATE perfiles/, errorBD());
         await assert.rejects(() => repo.recuperarXPDeOmision('p1', 'e1', 30), { message: M.RECUPERAR_XP_OMITIDA });
+        assert.equal(verbos().at(-1), 'ROLLBACK');
+        assert.ok(!verbos().includes('COMMIT'));
+        assert.equal(liberados, 1);
+    });
+});
+
+describe('CursoRepository.registrarProgresoYSumarXP: si falla el ROLLBACK', () => {
+    test('se propaga el error original traducido, no el del ROLLBACK', async () => {
+        pool.responder(/INSERT INTO progreso_ejercicios/, errorBD('08006'));
+        pool.responder(/^ROLLBACK/, errorBD('57P01'));
+        await assert.rejects(() => repo.registrarProgresoYSumarXP('p1', 'e1', 10), { message: M.REGISTRAR_PROGRESO_XP });
+        assert.equal(liberados, 1);
+    });
+});
+
+describe('CursoRepository.recuperarXPDeOmision: si falla el ROLLBACK', () => {
+    test('se propaga el error original traducido, no el del ROLLBACK', async () => {
+        pool.responder(/UPDATE progreso_ejercicios/, errorBD('08006'));
+        pool.responder(/^ROLLBACK/, errorBD('57P01'));
+        await assert.rejects(() => repo.recuperarXPDeOmision('p1', 'e1', 10), { message: M.RECUPERAR_XP_OMITIDA });
+        assert.equal(liberados, 1);
+    });
+});
+
+describe('CursoRepository.registrarProgresoLeccion', () => {
+    const base = { perfilId: 'p1', cursoId: 'c1', ejercicioId: 'e1', xpGanada: 50 };
+
+    test('completar la última: BEGIN, INSERT progreso, UPDATE xp, INSERT curso, COMMIT en una transacción', async () => {
+        pool.responder(/INSERT INTO progreso_ejercicios/, { rows: [{ perfil_id: 'p1' }], rowCount: 1 });
+        pool.responder(/UPDATE perfiles/, { rows: [{ xp: 150 }] });
+        const r = await repo.registrarProgresoLeccion({ ...base, accion: 'completar', cerrarCurso: true });
+        assert.deepEqual(r, { xpTotal: 150 });
+        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'UPDATE', 'INSERT', 'COMMIT']);
+        assert.match(pool.llamadas[3].sql, /INSERT INTO progreso_cursos/);
+        assert.deepEqual(pool.llamadas[3].params, ['p1', 'c1']);
+        assert.equal(liberados, 1);
+    });
+    test('completar sin cerrar curso no escribe progreso_cursos', async () => {
+        pool.responder(/INSERT INTO progreso_ejercicios/, { rows: [{ perfil_id: 'p1' }], rowCount: 1 });
+        await repo.registrarProgresoLeccion({ ...base, accion: 'completar' });
+        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'UPDATE', 'COMMIT']);
+    });
+    test('recuperar XP de una omitida y cerrar el curso', async () => {
+        pool.responder(/SET omitida = false/, { rows: [{ id: 'x' }] });
+        pool.responder(/UPDATE perfiles/, { rows: [{ xp: 80 }] });
+        const r = await repo.registrarProgresoLeccion({ ...base, accion: 'recuperar', cerrarCurso: true });
+        assert.deepEqual(r, { xpTotal: 80 });
+        assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'UPDATE', 'INSERT', 'COMMIT']);
+    });
+    test('omitir: inserta la omisión (sin XP) y cierra el curso', async () => {
+        const r = await repo.registrarProgresoLeccion({ ...base, accion: 'omitir', cerrarCurso: true });
+        assert.deepEqual(r, { xpTotal: undefined });
+        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'INSERT', 'COMMIT']);
+        assert.match(pool.llamadas[1].sql, /VALUES \(\$1, \$2, true, true\)/);
+    });
+    test('acción ninguna: solo cierra el curso', async () => {
+        await repo.registrarProgresoLeccion({ ...base, accion: 'ninguna', cerrarCurso: true });
+        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'COMMIT']);
+        assert.match(pool.llamadas[1].sql, /INSERT INTO progreso_cursos/);
+    });
+    test('si el XP ya estaba reclamado devuelve xpTotal null y no cierra el curso', async () => {
+        const r = await repo.registrarProgresoLeccion({ ...base, accion: 'completar', cerrarCurso: true });
+        assert.deepEqual(r, { xpTotal: null });
+        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'COMMIT']);
+    });
+    test('si falla el cierre del curso: ROLLBACK, libera el cliente y lanza el error traducido', async () => {
+        pool.responder(/INSERT INTO progreso_ejercicios/, { rows: [{ perfil_id: 'p1' }], rowCount: 1 });
+        pool.responder(/INSERT INTO progreso_cursos/, errorBD('08006'));
+        await assert.rejects(() => repo.registrarProgresoLeccion({ ...base, accion: 'completar', cerrarCurso: true }), { message: M.REGISTRAR_PROGRESO_XP });
         assert.equal(verbos().at(-1), 'ROLLBACK');
         assert.ok(!verbos().includes('COMMIT'));
         assert.equal(liberados, 1);

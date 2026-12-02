@@ -9,11 +9,11 @@ const reset = () => {
     Object.assign(perfiles, {
         obtenerPorId: async () => null,
         obtenerPorCuentaId: async () => [],
-        crearPerfil: async (cuentaId, datos) => ({ id: 1, cuentaId, ...datos }),
+        crearSiHayLugar: async (cuentaId, datos) => ({ perfil: { id: 1, cuentaId, ...datos } }),
+        obtenerActivoPorUsername: async () => null,
         eliminarPerfil: async () => true,
         actualizarPerfil: async (id, cuentaId, datos) => ({ id, ...datos }),
         actualizarRachaDiaria: async () => null,
-        reiniciarRachasVencidas: async () => {},
     });
     Object.assign(cuentas, { encontrarPorAuthId: async () => null });
     mail.enviados = [];
@@ -23,11 +23,11 @@ reset();
 class PerfilRepositoryFalso {
     obtenerPorId(...a) { return perfiles.obtenerPorId(...a); }
     obtenerPorCuentaId(...a) { return perfiles.obtenerPorCuentaId(...a); }
-    crearPerfil(...a) { return perfiles.crearPerfil(...a); }
+    crearSiHayLugar(...a) { return perfiles.crearSiHayLugar(...a); }
+    obtenerActivoPorUsername(...a) { return perfiles.obtenerActivoPorUsername(...a); }
     eliminarPerfil(...a) { return perfiles.eliminarPerfil(...a); }
     actualizarPerfil(...a) { return perfiles.actualizarPerfil(...a); }
     actualizarRachaDiaria(...a) { return perfiles.actualizarRachaDiaria(...a); }
-    reiniciarRachasVencidas(...a) { return perfiles.reiniciarRachasVencidas(...a); }
 }
 class CuentaRepositoryFalso {
     encontrarPorAuthId(...a) { return cuentas.encontrarPorAuthId(...a); }
@@ -132,36 +132,33 @@ test('obtenerPerfiles devuelve null si la cuenta no tiene perfiles', async () =>
 });
 
 // ---------- crearPerfil ----------
-test('crearPerfil crea el perfil con el id de la cuenta', async () => {
+test('crearPerfil crea el perfil con el id de la cuenta y el máximo de 4', async () => {
     const authId = conCuenta();
-    perfiles.obtenerPorCuentaId = async () => [{ nombre: 'Ana' }];
     let args;
-    perfiles.crearPerfil = async (...a) => { args = a; return { id: 2 }; };
+    perfiles.crearSiHayLugar = async (...a) => { args = a; return { perfil: { id: 2 } }; };
     const datos = { nombre: 'Beto' };
     assert.deepEqual(await servicio.crearPerfil(authId, datos), { id: 2 });
-    assert.deepEqual(args, [10, datos]);
+    assert.deepEqual(args, [10, datos, 4]);
 });
 
-test('crearPerfil rechaza al llegar al límite de 4 perfiles', async () => {
+test('crearPerfil rechaza si el repositorio informa límite alcanzado', async () => {
     const authId = conCuenta();
-    perfiles.obtenerPorCuentaId = async () => [1, 2, 3, 4].map((n) => ({ nombre: `P${n}` }));
-    let creado = false;
-    perfiles.crearPerfil = async () => { creado = true; };
+    perfiles.crearSiHayLugar = async () => ({ limiteAlcanzado: true });
     await assert.rejects(() => servicio.crearPerfil(authId, { nombre: 'Nuevo' }), { message: 'Límite de perfiles alcanzado' });
-    assert.equal(creado, false);
 });
 
-test('crearPerfil permite el cuarto perfil (3 existentes)', async () => {
+test('crearPerfil rechaza si el repositorio informa nombre duplicado', async () => {
     const authId = conCuenta();
-    perfiles.obtenerPorCuentaId = async () => [1, 2, 3].map((n) => ({ nombre: `P${n}` }));
-    const r = await servicio.crearPerfil(authId, { nombre: 'Nuevo' });
-    assert.equal(r.nombre, 'Nuevo');
-});
-
-test('crearPerfil rechaza un nombre repetido sin importar mayúsculas', async () => {
-    const authId = conCuenta();
-    perfiles.obtenerPorCuentaId = async () => [{ nombre: 'Ana' }];
+    perfiles.crearSiHayLugar = async () => ({ nombreDuplicado: true });
     await assert.rejects(() => servicio.crearPerfil(authId, { nombre: 'ANA' }), { message: 'Ya tienes un perfil con este nombre' });
+});
+
+// ---------- consultas internas ----------
+test('buscarActivoPorUsername y obtenerPorId delegan en el repositorio', async () => {
+    perfiles.obtenerActivoPorUsername = async (u) => ({ username: u });
+    perfiles.obtenerPorId = async (id) => ({ id });
+    assert.deepEqual(await servicio.buscarActivoPorUsername('ana'), { username: 'ana' });
+    assert.deepEqual(await servicio.obtenerPorId(7), { id: 7 });
 });
 
 // ---------- eliminar / actualizar ----------
@@ -271,12 +268,4 @@ test('registrarMensaje no envía nada si el perfil no es del usuario', async () 
     perfiles.obtenerPorId = async () => ({ id: 5, cuentaId: 77 });
     await assert.rejects(() => servicio.registrarMensaje(authId, 5, 'contacto', { mensaje: 'x' }), { message: 'Acceso denegado al perfil' });
     assert.equal(mail.enviados.length, 0);
-});
-
-// ---------- reiniciarRachasVencidas ----------
-test('reiniciarRachasVencidas delega en el repositorio', async () => {
-    let llamado = false;
-    perfiles.reiniciarRachasVencidas = async () => { llamado = true; };
-    await servicio.reiniciarRachasVencidas();
-    assert.equal(llamado, true);
 });

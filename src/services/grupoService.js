@@ -1,15 +1,13 @@
 import GrupoRepository, { CODIGO_REPETIDO } from '../repositories/grupoRepository.js';
-import AmistadRepository from '../repositories/amistadRepository.js';
+import amistadService from './amistadService.js';
 import perfilService from './perfilService.js';
 import { generarCodigoGrupo } from '../helpers/codigoGrupo.js';
+import { mismoPerfil } from '../helpers/relacionAmistad.js';
 
 const grupoRepository = new GrupoRepository();
-const amistadRepository = new AmistadRepository();
 
 // Con 62^8 códigos posibles, que se repita dos veces seguidas es casi imposible
 const INTENTOS_CODIGO = 3;
-
-const mismoPerfil = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 // Los campos se copian uno por uno: acá no viaja avatarUrl (hay fotos de más de 100 KB y el
 // chat se consulta cada pocos segundos) ni cuentaId, fecha de nacimiento o género.
@@ -101,7 +99,7 @@ class GrupoService {
     // Solo se puede sumar directo a amigos aceptados (y con perfil activo)
     async _exigirQueSeanAmigos(perfilId, miembroIds) {
         if (miembroIds.length === 0) return;
-        const amigos = await amistadRepository.filtrarAmigos(perfilId, miembroIds);
+        const amigos = await amistadService.filtrarAmigos(perfilId, miembroIds);
         if (amigos.length !== miembroIds.length) {
             throw new Error("Solo podés agregar a tus amigos");
         }

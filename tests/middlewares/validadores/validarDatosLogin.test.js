@@ -35,11 +35,11 @@ test('login: no valida el formato del email (solo que no esté vacío)', () => {
     assert.equal(ejecutar({ email: 'no-es-email', password: 'x' }), 'next');
 });
 
-test('login: email o contraseña que no son texto (número) lanza TypeError en vez de responder 400', () => {
-    assert.throws(() => ejecutar({ email: 123, password: 'x' }), TypeError);
-    assert.throws(() => ejecutar({ email: 'a@b.com', password: 123 }), TypeError);
+test('login: email o contraseña que no son texto (número) responde 400', () => {
+    assert.equal(ejecutar({ email: 123, password: 'x' }).message, 'Email mal ingresado');
+    assert.equal(ejecutar({ email: 'a@b.com', password: 123 }).message, 'Contraseña mal ingresada');
 });
 
-test('login: body undefined lanza TypeError (Express lo convierte en 500)', () => {
-    assert.throws(() => ejecutar(undefined), TypeError);
+test('login: body undefined -> 400', () => {
+    assert.equal(ejecutar(undefined).codigo, 400);
 });

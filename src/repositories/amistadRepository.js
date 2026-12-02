@@ -1,4 +1,5 @@
 import { pool } from '../database/db.js';
+import { enTransaccion } from '../database/enTransaccion.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
 
@@ -37,44 +38,39 @@ class AmistadRepository {
     // Devuelve { amistad } si quedó pendiente, o { existente } si el par ya está ocupado.
     // { existente: null } significa que otra solicitud ganó la carrera contra el índice único.
     async enviarSolicitud(emisorId, destinoId) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            return await enTransaccion(async (client) => {
+                const previa = await client.query(`${BUSCAR_PAR} FOR UPDATE`, [emisorId, destinoId]);
+                const existente = previa.rows[0];
 
-            const previa = await client.query(`${BUSCAR_PAR} FOR UPDATE`, [emisorId, destinoId]);
-            const existente = previa.rows[0];
+                // Solo hubo una lectura: no hay nada que revertir
+                if (existente && existente.estado !== 'rechazada') {
+                    return { existente };
+                }
 
-            if (existente && existente.estado !== 'rechazada') {
-                await client.query('ROLLBACK');
-                return { existente };
-            }
+                // Una solicitud rechazada se reenvía sobre la misma fila, con el nuevo emisor
+                const resultado = existente
+                    ? await client.query(
+                        `UPDATE amistades
+                         SET perfil_1_id = $1, perfil_2_id = $2, estado = 'pendiente', created_at = NOW()
+                         WHERE id = $3
+                         RETURNING id, estado`,
+                        [emisorId, destinoId, existente.id]
+                    )
+                    : await client.query(
+                        `INSERT INTO amistades (perfil_1_id, perfil_2_id, estado)
+                         VALUES ($1, $2, 'pendiente')
+                         RETURNING id, estado`,
+                        [emisorId, destinoId]
+                    );
 
-            // Una solicitud rechazada se reenvía sobre la misma fila, con el nuevo emisor
-            const resultado = existente
-                ? await client.query(
-                    `UPDATE amistades
-                     SET perfil_1_id = $1, perfil_2_id = $2, estado = 'pendiente', created_at = NOW()
-                     WHERE id = $3
-                     RETURNING id, estado`,
-                    [emisorId, destinoId, existente.id]
-                )
-                : await client.query(
-                    `INSERT INTO amistades (perfil_1_id, perfil_2_id, estado)
-                     VALUES ($1, $2, 'pendiente')
-                     RETURNING id, estado`,
-                    [emisorId, destinoId]
-                );
-
-            await client.query('COMMIT');
-            return { amistad: resultado.rows[0] };
+                return { amistad: resultado.rows[0] };
+            });
         } catch (error) {
-            await client.query('ROLLBACK');
             if (error.code === UNIQUE_VIOLATION) {
                 return { existente: null };
             }
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_AMISTADES);
-        } finally {
-            client.release();
         }
     }
 

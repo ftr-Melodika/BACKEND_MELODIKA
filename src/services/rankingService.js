@@ -2,10 +2,9 @@ import status from 'http-status-codes';
 import RankingRepository from '../repositories/rankingRepository.js';
 import perfilService from './perfilService.js';
 import grupoService from './grupoService.js';
+import { mismoPerfil } from '../helpers/relacionAmistad.js';
 
 const rankingRepository = new RankingRepository();
-
-const mismoPerfil = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 const errorConEstado = (mensaje, codigoEstado) => Object.assign(new Error(mensaje), { status: codigoEstado });
 
@@ -48,8 +47,6 @@ class RankingService {
             return DETALLE_SIN_RANKING;
         }
         const esCreador = mismoPerfil(ranking.creador_id, perfilId);
-        // Así nadie aparece con una racha que ya venció
-        await perfilService.reiniciarRachasVencidas();
         const [participantes, solicitudes] = await Promise.all([
             rankingRepository.listarParticipantes(grupoId),
             esCreador ? rankingRepository.listarSolicitudes(grupoId) : [],

@@ -112,3 +112,18 @@ export function mapRegisterError(error) {
     
     return { codigoEstado, mensajeUsuario };
 }
+
+// Renovar sesión: cuentaService lanza 401 con este texto si el refresh token no sirve.
+const MENSAJE_SESION_INVALIDA = "Sesión inválida, iniciá sesión de nuevo";
+
+export function mapRefrescarError(error) {
+    const traducido = traducirErrorDB(error);
+    if (traducido) return traducido;
+
+    const codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
+    if (error.message === MENSAJE_SESION_INVALIDA) {
+        return { codigoEstado: status.UNAUTHORIZED, mensajeUsuario: MENSAJE_SESION_INVALIDA };
+    }
+    // Otros errores: se mantiene lo que se devolvía antes de tener mapper (status y mensaje del error)
+    return { codigoEstado, mensajeUsuario: error.message || "No se pudo renovar la sesión." };
+}

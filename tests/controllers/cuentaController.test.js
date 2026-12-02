@@ -122,9 +122,9 @@ test('POST /login: email o contraseña faltante -> 400 del validador', async () 
     assert.equal(r.json.message, 'Contraseña mal ingresada');
 });
 
-test('POST /login sin body JSON: hoy termina en 500 (el validador lee req.body.email con body undefined)', async () => {
+test('POST /login sin body JSON: responde 400 (body ausente)', async () => {
     const r = await app.pedir('POST', '/api/cuentas/login', { token: null });
-    assert.equal(r.status, 500);
+    assert.equal(r.status, 400);
     assert.equal(r.json.success, false);
 });
 
@@ -186,4 +186,11 @@ test('POST /registrar: rate limit -> 429', async () => {
     fallar('registrar', Object.assign(new Error('email rate limit exceeded'), { status: 429 }));
     const r = await app.pedir('POST', '/api/cuentas/registrar', { token: null, body: registroOk });
     assert.equal(r.status, 429);
+});
+
+test('registrar y login sin body o con tipos incorrectos -> 400 (nunca 500)', async () => {
+    for (const [ruta, body] of [['/api/cuentas/registrar', undefined], ['/api/cuentas/registrar', { email: 123, password: 1, nombre: 2, apellido: 3, telefono: 4 }], ['/api/cuentas/login', undefined], ['/api/cuentas/login', { email: 123, password: 456 }]]) {
+        const r = await app.pedir('POST', ruta, { token: null, body });
+        assert.equal(r.status, 400, `${ruta} ${JSON.stringify(body)}`);
+    }
 });

@@ -1,10 +1,9 @@
-import { supabase, crearClienteAuth } from '../database/supabase.js';
+import status from 'http-status-codes';
+import AuthRepository from '../repositories/authRepository.js';
 import CuentaRepository from '../repositories/cuentaRepository.js';
 
 const cuentaRepository = new CuentaRepository();
-
-// Cliente solo para login/refresh (ver database/supabase.js)
-const authClient = crearClienteAuth();
+const authRepository = new AuthRepository();
 
 const armarSesion = (session) => ({
     token: session.access_token,
@@ -15,10 +14,7 @@ const armarSesion = (session) => ({
 class CuentaService {
     async login(email, password) {
         // 1. Verificamos las credenciales directamente con Supabase
-        const { data, error } = await authClient.auth.signInWithPassword({
-            email,
-            password,
-        });
+        const { data, error } = await authRepository.iniciarSesion(email, password);
 
         // 2. Si hay un error (contraseña incorrecta, mail no existe, etc.), cortamos acá
         if (error) {
@@ -39,11 +35,11 @@ class CuentaService {
     // Canjea un refresh token por una sesión nueva (access token + refresh token nuevos).
     // Supabase rota el refresh token: la app tiene que guardar SIEMPRE el nuevo que devolvemos.
     async refrescarSesion(refreshToken) {
-        const { data, error } = await authClient.auth.refreshSession({ refresh_token: refreshToken });
+        const { data, error } = await authRepository.refrescarSesion(refreshToken);
 
         if (error || !data?.session) {
             const err = new Error('Sesión inválida, iniciá sesión de nuevo');
-            err.status = 401;
+            err.status = status.UNAUTHORIZED;
             throw err;
         }
 
@@ -52,17 +48,7 @@ class CuentaService {
 
 
     async registrar(cuentaData) {
-        const { data, error } = await supabase.auth.signUp({
-            email: cuentaData.email,
-            password: cuentaData.password,
-            options: {
-                data: {
-                    nombre: cuentaData.nombre,
-                    apellido: cuentaData.apellido,
-                    telefono: cuentaData.telefono
-                }
-            }
-        });
+        const { data, error } = await authRepository.registrar(cuentaData);
         if (error) {
             const err = new Error(error.message);
             err.status = error.status;
@@ -79,16 +65,16 @@ class CuentaService {
     }
 
     // Comprueba la contraseña con Supabase y devuelve la sesión que abre (sirve para actuar como ese usuario)
-    async confirmarPassword(user, password, cliente = authClient) {
+    async confirmarPassword(user, password, cliente) {
         if (typeof password !== 'string' || password.trim() === '') {
             const err = new Error("Falta la contraseña para confirmar");
-            err.status = 400;
+            err.status = status.BAD_REQUEST;
             throw err;
         }
-        const { data, error } = await cliente.auth.signInWithPassword({ email: user.email, password });
+        const { data, error } = await authRepository.iniciarSesion(user.email, password, cliente);
         if (error) {
             const err = new Error("Contraseña incorrecta");
-            err.status = 403;
+            err.status = status.FORBIDDEN;
             throw err;
         }
         return data.session;
@@ -105,15 +91,15 @@ class CuentaService {
     async cambiarPassword(user, passwordActual, passwordNueva) {
         if (!this.tieneContraseña(user)) {
             const err = new Error("La cuenta no usa contraseña");
-            err.status = 400;
+            err.status = status.BAD_REQUEST;
             throw err;
         }
 
         // Cliente propio de esta operación: queda logueado como el usuario para poder cambiarle la clave
-        const cliente = crearClienteAuth();
+        const cliente = authRepository.crearCliente();
         await this.confirmarPassword(user, passwordActual, cliente);
 
-        const { error } = await cliente.auth.updateUser({ password: passwordNueva });
+        const { error } = await authRepository.actualizarPassword(cliente, passwordNueva);
         if (error) {
             const err = new Error(error.message);
             err.status = error.status;

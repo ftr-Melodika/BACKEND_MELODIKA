@@ -1,4 +1,5 @@
 import { pool } from '../database/db.js';
+import { enTransaccion } from '../database/enTransaccion.js';
 import Curso from '../entities/Curso.js';
 import Ejercicio from '../entities/Ejercicio.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
@@ -14,6 +15,70 @@ const aEjercicio = (row) => new Ejercicio(
     row.youtube_id, row.duracion_segundos, row.cuerda, row.traste_objetivo, row.nota_esperada,
     row.dot_left, row.dot_bottom, row.texto_teoria, row.texto_destacado, row.instrucciones, row.practica
 );
+
+// Qué hace registrarProgresoLeccion con la lección
+export const ACCION_LECCION = Object.freeze({
+    COMPLETAR: 'completar',
+    RECUPERAR: 'recuperar',
+    OMITIR: 'omitir',
+    NINGUNA: 'ninguna',
+});
+
+// Pasos de escritura: reciben el `client` (o el pool) con el que consultar, así se pueden juntar en una transacción.
+
+// Devuelve el XP total, o null si otro pedido simultáneo ya guardó la lección (no se suma XP dos veces)
+async function insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada) {
+    const resProgreso = await client.query(`
+        INSERT INTO progreso_ejercicios (perfil_id, ejercicio_id, completado)
+        VALUES ($1, $2, true)
+        ON CONFLICT (perfil_id, ejercicio_id) DO NOTHING
+        RETURNING perfil_id
+    `, [perfilId, ejercicioId]);
+    // El INSERT no escribió nada, así que no hay nada que revertir
+    if (resProgreso.rowCount === 0) return null;
+
+    const resXP = await client.query(
+        'UPDATE perfiles SET xp = xp + $1 WHERE id = $2 RETURNING xp',
+        [xpGanada, perfilId]
+    );
+    return resXP.rows[0] ? resXP.rows[0].xp : xpGanada;
+}
+
+async function insertarOmision(client, perfilId, ejercicioId) {
+    await client.query(`
+        INSERT INTO progreso_ejercicios (perfil_id, ejercicio_id, completado, omitida)
+        VALUES ($1, $2, true, true)
+        ON CONFLICT (perfil_id, ejercicio_id) DO NOTHING
+    `, [perfilId, ejercicioId]);
+}
+
+// Devuelve el XP total, o null si la lección ya no estaba omitida
+async function recuperarXPYMarcarNoOmitida(client, perfilId, ejercicioId, xpGanada) {
+    const actualizacion = await client.query(`
+        UPDATE progreso_ejercicios
+        SET omitida = false
+        WHERE perfil_id = $1 AND ejercicio_id = $2 AND omitida = true
+        RETURNING id
+    `, [perfilId, ejercicioId]);
+
+    // Ninguna fila cambió: no hay nada que revertir
+    if (actualizacion.rows.length === 0) return null;
+
+    const resXP = await client.query(
+        'UPDATE perfiles SET xp = xp + $1 WHERE id = $2 RETURNING xp',
+        [xpGanada, perfilId]
+    );
+    return resXP.rows[0] ? resXP.rows[0].xp : xpGanada;
+}
+
+// progreso_cursos tiene UNIQUE (perfil_id, curso_id): si dos pedidos cierran el curso a la vez, el segundo no falla
+async function insertarCursoCompletado(client, perfilId, cursoId) {
+    await client.query(`
+        INSERT INTO progreso_cursos (perfil_id, curso_id, completado)
+        VALUES ($1, $2, true)
+        ON CONFLICT (perfil_id, curso_id) DO NOTHING
+    `, [perfilId, cursoId]);
+}
 
 class CursoRepository {
 
@@ -126,50 +191,17 @@ class CursoRepository {
     }
 
     async registrarProgresoYSumarXP(perfilId, ejercicioId, xpGanada) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
-            const insertProgreso = `
-                INSERT INTO progreso_ejercicios (perfil_id, ejercicio_id, completado)
-                VALUES ($1, $2, true)
-                ON CONFLICT (perfil_id, ejercicio_id) DO NOTHING
-                RETURNING perfil_id
-            `;
-            const resProgreso = await client.query(insertProgreso, [perfilId, ejercicioId]);
-            // Otro pedido simultáneo ya guardó esta lección: no se suma la XP otra vez
-            if (resProgreso.rowCount === 0) {
-                await client.query('ROLLBACK');
-                return null;
-            }
-
-            const updateXP = `
-                UPDATE perfiles 
-                SET xp = xp + $1 
-                WHERE id = $2 
-                RETURNING xp
-            `;
-            const resXP = await client.query(updateXP, [xpGanada, perfilId]);
-            const xpTotal = resXP.rows[0] ? resXP.rows[0].xp : xpGanada;
-
-            await client.query('COMMIT');
-            return xpTotal;
+            return await enTransaccion((client) => insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada));
         } catch (error) {
-            await client.query('ROLLBACK');
             manejarErrorDB(error, MENSAJES_ERROR_DB.REGISTRAR_PROGRESO_XP);
-        } finally {
-            client.release();
         }
     }
 
     // La lección salteada cuenta como completada para desbloquear la siguiente, pero no suma XP
     async registrarOmision(perfilId, ejercicioId) {
         try {
-            const query = `
-                INSERT INTO progreso_ejercicios (perfil_id, ejercicio_id, completado, omitida)
-                VALUES ($1, $2, true, true)
-                ON CONFLICT (perfil_id, ejercicio_id) DO NOTHING
-            `;
-            await pool.query(query, [perfilId, ejercicioId]);
+            await insertarOmision(pool, perfilId, ejercicioId);
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.REGISTRAR_LECCION_OMITIDA);
         }
@@ -178,32 +210,35 @@ class CursoRepository {
     // Da el XP de una lección salteada que ahora sí tocó. Devuelve null si ya no estaba omitida,
     // así dos pedidos simultáneos no pueden cobrar el XP dos veces.
     async recuperarXPDeOmision(perfilId, ejercicioId, xpGanada) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
-            const actualizacion = await client.query(`
-                UPDATE progreso_ejercicios
-                SET omitida = false
-                WHERE perfil_id = $1 AND ejercicio_id = $2 AND omitida = true
-                RETURNING id
-            `, [perfilId, ejercicioId]);
-
-            if (actualizacion.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return null;
-            }
-
-            const resXP = await client.query(
-                'UPDATE perfiles SET xp = xp + $1 WHERE id = $2 RETURNING xp',
-                [xpGanada, perfilId]
-            );
-            await client.query('COMMIT');
-            return resXP.rows[0] ? resXP.rows[0].xp : xpGanada;
+            return await enTransaccion((client) => recuperarXPYMarcarNoOmitida(client, perfilId, ejercicioId, xpGanada));
         } catch (error) {
-            await client.query('ROLLBACK');
             manejarErrorDB(error, MENSAJES_ERROR_DB.RECUPERAR_XP_OMITIDA);
-        } finally {
-            client.release();
+        }
+    }
+
+    // Guarda el progreso de una lección y, si corresponde, cierra el curso, todo en UNA transacción:
+    // si algo falla no queda la lección registrada sin el curso cerrado.
+    // accion: ACCION_LECCION.COMPLETAR | RECUPERAR | OMITIR | NINGUNA (no escribe la lección).
+    // Devuelve { xpTotal }: null si el XP ya estaba reclamado (no se cierra el curso), undefined si no cambió el XP.
+    async registrarProgresoLeccion({ perfilId, cursoId, ejercicioId, accion, xpGanada = 0, cerrarCurso = false }) {
+        try {
+            return await enTransaccion(async (client) => {
+                let xpTotal;
+                if (accion === ACCION_LECCION.COMPLETAR) {
+                    xpTotal = await insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada);
+                } else if (accion === ACCION_LECCION.RECUPERAR) {
+                    xpTotal = await recuperarXPYMarcarNoOmitida(client, perfilId, ejercicioId, xpGanada);
+                } else if (accion === ACCION_LECCION.OMITIR) {
+                    await insertarOmision(client, perfilId, ejercicioId);
+                }
+                if (xpTotal === null) return { xpTotal };
+
+                if (cerrarCurso) await insertarCursoCompletado(client, perfilId, cursoId);
+                return { xpTotal };
+            });
+        } catch (error) {
+            manejarErrorDB(error, MENSAJES_ERROR_DB.REGISTRAR_PROGRESO_XP);
         }
     }
 
@@ -223,11 +258,7 @@ class CursoRepository {
 
     async registrarCursoCompletado(perfilId, cursoId) {
         try {
-            const query = `
-                INSERT INTO progreso_cursos (perfil_id, curso_id, completado)
-                VALUES ($1, $2, true)
-            `;
-            await pool.query(query, [perfilId, cursoId]);
+            await insertarCursoCompletado(pool, perfilId, cursoId);
             return true;
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.REGISTRAR_CURSO_COMPLETADO);

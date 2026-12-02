@@ -1,21 +1,21 @@
-import StatusCodes from 'http-status-codes';
 import validadores from '../../helpers/validadores.js';
+import { rechazar } from './comunes.js';
 
 const validarCambioPassword = (req, res, next) => {
     const { passwordActual, passwordNueva } = req.body ?? {};
 
     if (typeof passwordActual !== 'string' || typeof passwordNueva !== 'string'
         || !passwordActual.trim() || !passwordNueva.trim()) {
-        return res.status(StatusCodes.BAD_REQUEST).json({ success: false, message: 'Tenés que enviar la contraseña actual y la nueva.' });
+        return rechazar(res, 'Tenés que enviar la contraseña actual y la nueva.');
     }
 
     const mensajeError = validadores.mensajeErrorPassword(passwordNueva);
     if (mensajeError) {
-        return res.status(StatusCodes.BAD_REQUEST).json({ success: false, message: mensajeError });
+        return rechazar(res, mensajeError);
     }
 
     if (passwordActual === passwordNueva) {
-        return res.status(StatusCodes.BAD_REQUEST).json({ success: false, message: 'La contraseña nueva debe ser distinta de la actual.' });
+        return rechazar(res, 'La contraseña nueva debe ser distinta de la actual.');
     }
 
     next();

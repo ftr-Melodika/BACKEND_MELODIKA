@@ -9,6 +9,8 @@ Quien lee puede no saber programar. Al terminar cada edición, responder SIEMPRE
 
 **Detalle técnico**: archivos tocados, decisiones tomadas y por qué, riesgos, y cómo probarlo.
 
+**Planes**: siempre que haya un plan (antes de ejecutar algo), explicarlo de forma simple y concisa: qué se va a hacer y para qué, en pocos puntos y con lenguaje cotidiano, sin jerga. El detalle técnico (archivos, líneas) va aparte y más corto. Si el plan tiene varios pasos, se ejecuta uno por vez y se espera el visto bueno para pasar al siguiente.
+
 ## 2. Hallazgos durante una tarea (avisar y preguntar)
 Si mientras haces una tarea ves algo mal modularizado, mal estructurado o con errores **que no es parte de lo pedido**:
 - No lo arregles ni te desvíes de la tarea.
@@ -75,7 +77,7 @@ Se usa Supabase Auth (`signInWithPassword`, `supabase.auth.getUser(token)`). El 
 Validar toda entrada, consultas parametrizadas, secretos solo en `.env`, no loguear datos sensibles, comprobar que cada usuario solo accede a lo suyo.
 
 ## 10. Base de datos: migraciones y seeds
-- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `010_canciones_estrellas.sql`).
+- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `011_rankings_privacidad.sql`).
 - Nunca editar una migración ya aplicada: si hay que corregir algo, crear una nueva.
 - Se aplica una por vez y en una transacción: `npm run migrar -- 011_descripcion.sql`. No hay registro de cuáles se aplicaron, así que avisar en la respuesta qué migración hay que correr.
 - Preferir cambios que no rompan datos existentes (`ADD COLUMN ... DEFAULT`, `IF NOT EXISTS`). Si una migración borra o transforma datos de usuarios, preguntar antes.

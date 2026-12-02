@@ -89,3 +89,12 @@ describe('InvitacionAmistadRepository.obtenerPerfilPorToken', () => {
         await assert.rejects(() => repo.obtenerPerfilPorToken('x'), { message: MSG });
     });
 });
+
+describe('InvitacionAmistadRepository.reemplazar: si falla el ROLLBACK', () => {
+    test('se propaga el error original traducido, no el del ROLLBACK', async () => {
+        pool.responder(/UPDATE invitaciones_amistad/, errorBD('08006'));
+        pool.responder(/^ROLLBACK/, errorBD('57P01'));
+        await assert.rejects(() => repo.reemplazar('p1', 't'), { message: MSG });
+        assert.equal(liberados, 1);
+    });
+});

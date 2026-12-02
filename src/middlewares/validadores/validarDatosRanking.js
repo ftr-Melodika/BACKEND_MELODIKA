@@ -1,18 +1,9 @@
-import validadores from '../../helpers/validadores.js';
-import { rechazar, tieneNul } from './validarDatosGrupo.js';
+import { rechazar, tieneNul, validarIdEnRuta, MENSAJE_ID_PERFIL_INVALIDO } from './comunes.js';
 
 const MAX_NOMBRE_RANKING = 40;
 
-// Valida un ID de perfil que llega en la URL (solicitante o participante)
-const validarIdEnRuta = (parametro) => (req, res, next) => {
-    if (!validadores.esIdValido(req.params[parametro])) {
-        return rechazar(res, "El formato del ID del perfil no es válido.");
-    }
-    next();
-};
-
-const validarSolicitanteId = validarIdEnRuta('solicitanteId');
-const validarParticipanteId = validarIdEnRuta('participanteId');
+const validarSolicitanteId = validarIdEnRuta('solicitanteId', MENSAJE_ID_PERFIL_INVALIDO);
+const validarParticipanteId = validarIdEnRuta('participanteId', MENSAJE_ID_PERFIL_INVALIDO);
 
 // Los dos campos son opcionales, pero tiene que venir al menos uno.
 // nombre null o vacío = volver al nombre del grupo.

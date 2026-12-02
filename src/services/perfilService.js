@@ -73,21 +73,26 @@ class PerfilService {
     async crearPerfil(authId, datosPerfil) {
         const cuenta = await this._obtenerCuentaValidada(authId);
 
-        const perfilesActuales = await perfilRepository.obtenerPorCuentaId(cuenta.id);
-        
-        if (perfilesActuales.length >= MAX_PERFILES) {
+        // La comprobación y el alta son una sola operación atómica en el repositorio
+        const resultado = await perfilRepository.crearSiHayLugar(cuenta.id, datosPerfil, MAX_PERFILES);
+
+        if (resultado.limiteAlcanzado) {
             throw new Error("Límite de perfiles alcanzado");
         }
-
-        const nombreDuplicado = perfilesActuales.some(
-            perfil => perfil.nombre.toLowerCase() === datosPerfil.nombre.toLowerCase()
-        );
-        
-        if (nombreDuplicado) {
+        if (resultado.nombreDuplicado) {
             throw new Error("Ya tienes un perfil con este nombre");
         }
 
-        return await perfilRepository.crearPerfil(cuenta.id, datosPerfil);
+        return resultado.perfil;
+    }
+
+    // Consultas internas entre services (sin autenticación)
+    async buscarActivoPorUsername(username) {
+        return await perfilRepository.obtenerActivoPorUsername(username);
+    }
+
+    async obtenerPorId(perfilId) {
+        return await perfilRepository.obtenerPorId(perfilId);
     }
 
     async eliminarPerfil(authId, perfilId) {
@@ -162,11 +167,6 @@ class PerfilService {
 
         await enviarMail({ asunto, texto, replyTo: email });
         return { enviado: true };
-    }
-
-    // Antes de mostrar rachas ajenas (por ejemplo en un ranking de grupo), pone en 0 las vencidas
-    async reiniciarRachasVencidas() {
-        await perfilRepository.reiniciarRachasVencidas();
     }
 }
 

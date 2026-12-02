@@ -135,9 +135,9 @@ test('POST /: validaciones -> 400', async () => {
     assert.equal(servicio.crearPerfil.mock.callCount(), antes);
 });
 
-test('POST / sin body JSON: hoy responde 500 (el validador desestructura req.body undefined)', async () => {
+test('POST / sin body JSON: responde 400 (body ausente)', async () => {
     const r = await app.pedir('POST', '/api/perfiles/');
-    assert.equal(r.status, 500);
+    assert.equal(r.status, 400);
     assert.equal(r.json.success, false);
 });
 
@@ -216,5 +216,21 @@ test('todas las rutas piden token -> 401', async () => {
     for (const [m, ruta] of rutas) {
         const r = await app.pedir(m, `/api/perfiles${ruta}`, { token: null, body: m === 'GET' || m === 'DELETE' ? undefined : {} });
         assert.equal(r.status, 401, `${m} ${ruta}`);
+    }
+});
+
+test('body ausente o con tipos incorrectos -> 400 (nunca 500) y el service no se llama', async () => {
+    const casos = [
+        ['POST', '/api/perfiles', undefined],
+        ['POST', '/api/perfiles', { nombre: 123, username: 'ana_1' }],
+        ['POST', '/api/perfiles', { nombre: 'Ana', username: 456 }],
+        ['PUT', `/api/perfiles/${P}`, { nombre: 123 }],
+        ['POST', `/api/perfiles/${P}/mensajes`, undefined],
+        ['POST', `/api/perfiles/${P}/mensajes`, { tipo: 'feedback', mensaje: 'Un mensaje largo', nombre: 123 }],
+    ];
+    for (const [m, ruta, body] of casos) {
+        const r = await app.pedir(m, ruta, { body });
+        assert.equal(r.status, 400, `${m} ${ruta} ${JSON.stringify(body)}`);
+        assert.equal(r.json.success, false);
     }
 });

@@ -1,10 +1,13 @@
-import CursoRepository from "../repositories/cursoRepository.js";
+import CursoRepository, { ACCION_LECCION } from "../repositories/cursoRepository.js";
+import status from "http-status-codes";
 import perfilService from "./perfilService.js"; // Importamos la instancia exportada
 
 const cursoRepository = new CursoRepository();
 
 // Los IDs pueden venir como número (BD) o como string (req.params), así que comparamos como texto.
 const mismoId = (a, b) => String(a) === String(b);
+const MENSAJE_XP_YA_RECLAMADO = "Ya habías reclamado el XP de este ejercicio.";
+const MENSAJE_CURSO_NO_ENCONTRADO = "Curso no encontrado.";
 const estaEn = (ids, id) => ids.some(otro => mismoId(otro, id));
 
 // Calcula completado/desbloqueado para una lista ordenada por "orden".
@@ -24,29 +27,57 @@ function marcarEstados(items, idsCompletados) {
     });
 }
 
+// Comprobaciones previas a guardar una lección (en este orden): XP ya reclamado y lección bloqueada
+function validarLeccionDisponible({ leccion, leccionesDelCurso, idsCompletados, registro, omitir }) {
+    // Verificamos que no haga trampa pidiendo la XP dos veces
+    // (una lección omitida todavía no cobró su XP; omitir una ya registrada no cambia nada)
+    if (registro && !registro.omitida && !omitir) throw new Error(MENSAJE_XP_YA_RECLAMADO);
+
+    // Verificamos que la lección esté desbloqueada (no se pueden saltar lecciones)
+    if (!registro) {
+        const estado = marcarEstados(leccionesDelCurso, idsCompletados).find(l => mismoId(l.id, leccion.id));
+        if (!estado.desbloqueado) throw new Error("La lección todavía está bloqueada.");
+    }
+}
+
+// Qué hay que escribir según lo que ya existía y si se pidió omitir
+function elegirAccionLeccion({ registro, omitir }) {
+    if (omitir) return registro ? ACCION_LECCION.NINGUNA : ACCION_LECCION.OMITIR;
+    return registro ? ACCION_LECCION.RECUPERAR : ACCION_LECCION.COMPLETAR;
+}
+
+// Consultas y cálculo comunes de listarCursos y resumirProgreso: cursos con estado y sus lecciones hechas
+async function calcularProgresoPorCurso(perfilId) {
+    const [cursos, progresoCursos, ejercicios, completadosBD] = await Promise.all([
+        cursoRepository.obtenerCursos(),
+        cursoRepository.obtenerProgresoCursos(perfilId),
+        cursoRepository.obtenerTodosLosEjerciciosConCurso(),
+        cursoRepository.obtenerTodosLosEjerciciosCompletados(perfilId),
+    ]);
+    const idsCursosCompletados = progresoCursos.map(p => p.curso_id);
+    const idsEjerciciosHechos = completadosBD.map(e => e.ejercicio_id);
+
+    const cursosConProgreso = marcarEstados(cursos, idsCursosCompletados).map(curso => {
+        const lecciones = ejercicios.filter(e => mismoId(e.cursoId, curso.id));
+        const hechas = lecciones.filter(e => estaEn(idsEjerciciosHechos, e.id));
+        return { curso, lecciones, hechas };
+    });
+
+    return { cursos, ejercicios, idsCursosCompletados, idsEjerciciosHechos, cursosConProgreso };
+}
+
 class CursoService {
 
     async listarCursos(authId, perfilId) {
         // 🔒 Barrera de seguridad: delegamos la validación a perfilService
         await perfilService.validarAccesoPerfil(authId, perfilId);
 
-        const [cursos, progresosBD, ejercicios, completadosBD] = await Promise.all([
-            cursoRepository.obtenerCursos(),
-            cursoRepository.obtenerProgresoCursos(perfilId),
-            cursoRepository.obtenerTodosLosEjerciciosConCurso(),
-            cursoRepository.obtenerTodosLosEjerciciosCompletados(perfilId),
-        ]);
-        const idsCompletados = progresosBD.map(progreso => progreso.curso_id);
-        const idsEjerciciosHechos = completadosBD.map(e => e.ejercicio_id);
-
-        const cursosConProgreso = marcarEstados(cursos, idsCompletados).map(curso => {
-            const leccionesCurso = ejercicios.filter(e => mismoId(e.cursoId, curso.id));
-            return {
-                ...curso,
-                totalLecciones: leccionesCurso.length,
-                leccionesCompletadas: leccionesCurso.filter(e => estaEn(idsEjerciciosHechos, e.id)).length
-            };
-        });
+        const { cursos, cursosConProgreso: calculados } = await calcularProgresoPorCurso(perfilId);
+        const cursosConProgreso = calculados.map(({ curso, lecciones, hechas }) => ({
+            ...curso,
+            totalLecciones: lecciones.length,
+            leccionesCompletadas: hechas.length
+        }));
 
         return {
             perfilId,
@@ -66,7 +97,7 @@ class CursoService {
             cursoRepository.obtenerEjerciciosCompletados(perfilId, cursoId),
             cursoRepository.verificarCursoCompletado(perfilId, cursoId),
         ]);
-        if (!cursoInfo) return null; // Si no existe el curso, cortamos acá
+        if (!cursoInfo) throw Object.assign(new Error(MENSAJE_CURSO_NO_ENCONTRADO), { status: status.NOT_FOUND });
         const idsCompletados = ejerciciosCompletadosBD.map(e => e.ejercicio_id);
 
         const idsOmitidas = ejerciciosCompletadosBD.filter(e => e.omitida).map(e => e.ejercicio_id);
@@ -97,47 +128,28 @@ class CursoService {
         const leccion = leccionesDelCurso.find(l => mismoId(l.id, leccionId));
         if (!leccion) throw new Error("Ejercicio no encontrado.");
 
-        const idsCompletados = completadosBD.map(e => e.ejercicio_id);
         const registro = completadosBD.find(e => mismoId(e.ejercicio_id, leccion.id));
+        const idsCompletados = completadosBD.map(e => e.ejercicio_id);
+        validarLeccionDisponible({ leccion, leccionesDelCurso, idsCompletados, registro, omitir });
 
-        // 2. Verificamos que no haga trampa pidiendo la XP dos veces
-        // (una lección omitida todavía no cobró su XP; omitir una ya registrada no cambia nada)
-        if (registro && !registro.omitida && !omitir) throw new Error("Ya habías reclamado el XP de este ejercicio.");
-
-        // 3. Verificamos que la lección esté desbloqueada (no se pueden saltar lecciones)
-        if (!registro) {
-            const estado = marcarEstados(leccionesDelCurso, idsCompletados).find(l => mismoId(l.id, leccion.id));
-            if (!estado.desbloqueado) throw new Error("La lección todavía está bloqueada.");
-        }
-
-        // 4. Guardamos el progreso y sumamos la XP (la entidad usa camelCase: xpRecompensa)
-        const xpRecompensa = leccion.xpRecompensa ?? 0;
-        let xpGanada = 0;
-        let xpTotal = perfilExistente.xp ?? 0;
-        let omitida = omitir;
-
-        if (omitir) {
-            if (registro) omitida = registro.omitida;
-            else await cursoRepository.registrarOmision(perfilId, leccion.id);
-        } else if (registro) {
-            xpTotal = await cursoRepository.recuperarXPDeOmision(perfilId, leccion.id, xpRecompensa);
-            if (xpTotal === null) throw new Error("Ya habías reclamado el XP de este ejercicio.");
-            xpGanada = xpRecompensa;
-        } else {
-            xpTotal = await cursoRepository.registrarProgresoYSumarXP(perfilId, leccion.id, xpRecompensa);
-            if (xpTotal === null) throw new Error("Ya habías reclamado el XP de este ejercicio.");
-            xpGanada = xpRecompensa;
-        }
-
-        // 5. Si ya están todas las lecciones del curso, marcamos el curso como completado
+        // 2. Guardamos el progreso y sumamos la XP; si era la última lección, el curso se cierra en la misma transacción
         // (completar un curso no da XP, así que omitir la última no regala nada)
         const cursoCompletado = leccionesDelCurso.every(l => mismoId(l.id, leccion.id) || estaEn(idsCompletados, l.id));
-        if (cursoCompletado) {
-            const yaRegistrado = await cursoRepository.verificarCursoCompletado(perfilId, cursoId);
-            if (!yaRegistrado) await cursoRepository.registrarCursoCompletado(perfilId, cursoId);
-        }
+        const xpRecompensa = leccion.xpRecompensa ?? 0;
+        const accion = elegirAccionLeccion({ registro, omitir });
+        const { xpTotal } = await cursoRepository.registrarProgresoLeccion({
+            perfilId, cursoId, ejercicioId: leccion.id, accion, xpGanada: xpRecompensa, cerrarCurso: cursoCompletado,
+        });
+        if (xpTotal === null) throw new Error(MENSAJE_XP_YA_RECLAMADO);
 
-        return { exito: true, xpGanada, xpTotal, cursoCompletado, omitida };
+        const dioXP = accion === ACCION_LECCION.COMPLETAR || accion === ACCION_LECCION.RECUPERAR;
+        return {
+            exito: true,
+            xpGanada: dioXP ? xpRecompensa : 0,
+            xpTotal: xpTotal ?? perfilExistente.xp ?? 0,
+            cursoCompletado,
+            omitida: omitir && registro ? registro.omitida : omitir,
+        };
     }
 
     async completarCurso(authId, perfilId, cursoId) {
@@ -145,7 +157,7 @@ class CursoService {
         await perfilService.validarAccesoPerfil(authId, perfilId);
 
         const curso = await cursoRepository.obtenerCursoPorId(cursoId);
-        if (!curso) throw new Error("Curso no encontrado.");
+        if (!curso) throw Object.assign(new Error(MENSAJE_CURSO_NO_ENCONTRADO), { status: status.NOT_FOUND });
 
         // Verificamos que haya completado todos los ejercicios del curso
         const leccionesDelCurso = await cursoRepository.obtenerEjerciciosDeCurso(cursoId);
@@ -177,30 +189,20 @@ class CursoService {
 
     // No valida acceso: quien la llama decide si puede ver el progreso de este perfil
     async resumirProgreso(perfilId) {
-        const [cursos, progresoCursos, ejercicios, completadosBD] = await Promise.all([
-            cursoRepository.obtenerCursos(),
-            cursoRepository.obtenerProgresoCursos(perfilId),
-            cursoRepository.obtenerTodosLosEjerciciosConCurso(),
-            cursoRepository.obtenerTodosLosEjerciciosCompletados(perfilId),
-        ]);
+        const { cursos, ejercicios, idsCursosCompletados, idsEjerciciosHechos, cursosConProgreso } =
+            await calcularProgresoPorCurso(perfilId);
 
-        const idsCompletados = completadosBD.map(e => e.ejercicio_id);
-        const idsCursosCompletados = progresoCursos.map(p => p.curso_id);
-        const cursosConEstado = marcarEstados(cursos, idsCursosCompletados);
-
-        const resumenCursos = cursosConEstado.map(curso => {
-            const leccionesCurso = ejercicios.filter(e => mismoId(e.cursoId, curso.id));
-            const hechas = leccionesCurso.filter(e => estaEn(idsCompletados, e.id));
-            const proxima = leccionesCurso.find(e => !estaEn(idsCompletados, e.id));
+        const resumenCursos = cursosConProgreso.map(({ curso, lecciones, hechas }) => {
+            const proxima = lecciones.find(e => !estaEn(idsEjerciciosHechos, e.id));
             return {
                 id: curso.id,
                 nombre: curso.nombre,
                 nivel: curso.nivel,
                 completado: curso.completado,
                 desbloqueado: curso.desbloqueado,
-                totalLecciones: leccionesCurso.length,
+                totalLecciones: lecciones.length,
                 leccionesCompletadas: hechas.length,
-                porcentaje: leccionesCurso.length === 0 ? 0 : Math.round((hechas.length / leccionesCurso.length) * 100),
+                porcentaje: lecciones.length === 0 ? 0 : Math.round((hechas.length / lecciones.length) * 100),
                 proximaLeccion: proxima ? proxima.titulo : null
             };
         });
@@ -212,7 +214,7 @@ class CursoService {
             null;
 
         return {
-            leccionesCompletadas: idsCompletados.length,
+            leccionesCompletadas: idsEjerciciosHechos.length,
             totalLecciones: ejercicios.length,
             cursosCompletados: idsCursosCompletados.length,
             totalCursos: cursos.length,

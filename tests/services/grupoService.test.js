@@ -12,9 +12,7 @@ mock.module(url('repositories/grupoRepository.js'), {
     defaultExport: class { constructor() { return grupoFalso; } },
     namedExports: { CODIGO_REPETIDO },
 });
-mock.module(url('repositories/amistadRepository.js'), {
-    defaultExport: class { constructor() { return amistadFalso; } },
-});
+mock.module(url('services/amistadService.js'), { defaultExport: amistadFalso });
 mock.module(url('services/perfilService.js'), { defaultExport: perfilServiceFalso });
 
 const { default: servicio } = await import(url('services/grupoService.js'));

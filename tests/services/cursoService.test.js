@@ -17,9 +17,7 @@ const resetRepo = () => {
         obtenerEjerciciosDeCurso: async () => [],
         obtenerEjerciciosCompletados: async () => [],
         verificarCursoCompletado: async () => false,
-        registrarOmision: async () => {},
-        recuperarXPDeOmision: async () => 0,
-        registrarProgresoYSumarXP: async () => 0,
+        registrarProgresoLeccion: async () => ({ xpTotal: undefined }),
         registrarCursoCompletado: async () => {},
     });
     perfil.validar = async () => ({ cuenta: { id: 10 }, perfilExistente: { id: 5, xp: 100, racha: 3 } });
@@ -29,14 +27,18 @@ resetRepo();
 const metodos = [
     'obtenerCursos', 'obtenerProgresoCursos', 'obtenerTodosLosEjerciciosConCurso', 'obtenerTodosLosEjerciciosCompletados',
     'obtenerCursoPorId', 'obtenerEjerciciosDeCurso', 'obtenerEjerciciosCompletados', 'verificarCursoCompletado',
-    'registrarOmision', 'recuperarXPDeOmision', 'registrarProgresoYSumarXP', 'registrarCursoCompletado',
+    'registrarProgresoLeccion', 'registrarCursoCompletado',
 ];
 class CursoRepositoryFalso {}
 for (const m of metodos) {
     CursoRepositoryFalso.prototype[m] = function (...args) { llamadas.push([m, ...args]); return repo[m](...args); };
 }
 const url = (p) => new URL(p, import.meta.url).href;
-mock.module(url('../../src/repositories/cursoRepository.js'), { defaultExport: CursoRepositoryFalso });
+const ACCION_LECCION = { COMPLETAR: 'completar', RECUPERAR: 'recuperar', OMITIR: 'omitir', NINGUNA: 'ninguna' };
+mock.module(url('../../src/repositories/cursoRepository.js'), {
+    defaultExport: CursoRepositoryFalso,
+    namedExports: { ACCION_LECCION },
+});
 mock.module(url('../../src/services/perfilService.js'), {
     defaultExport: { validarAccesoPerfil: (...a) => perfil.validar(...a) },
 });
@@ -124,8 +126,11 @@ test('listarCursos: pide el progreso del perfil indicado', async () => {
 });
 
 // ---------- obtenerDetalleCurso ----------
-test('obtenerDetalleCurso devuelve null si el curso no existe', async () => {
-    assert.equal(await servicio.obtenerDetalleCurso('a', 99, 5), null);
+test('obtenerDetalleCurso lanza 404 si el curso no existe', async () => {
+    await assert.rejects(
+        () => servicio.obtenerDetalleCurso('a', 99, 5),
+        (e) => e.message === 'Curso no encontrado.' && e.status === 404
+    );
 });
 
 test('obtenerDetalleCurso: estados de lecciones, omitidas, totales y curso completado', async () => {
@@ -167,28 +172,30 @@ test('obtenerDetalleCurso: completar una lección posterior desbloquea hasta la 
 });
 
 // ---------- completarLeccion ----------
-const prepararCurso = ({ completados = [], completadoCurso = false } = {}) => {
+const prepararCurso = ({ completados = [] } = {}) => {
     repo.obtenerEjerciciosDeCurso = async () => lecciones4;
     repo.obtenerEjerciciosCompletados = async () => completados;
-    repo.verificarCursoCompletado = async () => completadoCurso;
 };
+const guardado = () => llamadas.find((l) => l[0] === 'registrarProgresoLeccion')?.[1];
+const sinGuardar = () => llamadas.some((l) => l[0] === 'registrarProgresoLeccion');
 
 test('completarLeccion: lección inexistente lanza "Ejercicio no encontrado."', async () => {
     prepararCurso();
     await assert.rejects(() => servicio.completarLeccion('a', 5, 1, 999), { message: 'Ejercicio no encontrado.' });
+    assert.equal(sinGuardar(), false);
 });
 
 test('completarLeccion: la primera lección da XP y devuelve el XP total nuevo', async () => {
     prepararCurso();
-    repo.registrarProgresoYSumarXP = async () => 110;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: 110 });
     const r = await servicio.completarLeccion('a', 5, 1, 11);
     assert.deepEqual(r, { exito: true, xpGanada: 10, xpTotal: 110, cursoCompletado: false, omitida: false });
-    assert.deepEqual(llamadas.find((l) => l[0] === 'registrarProgresoYSumarXP'), ['registrarProgresoYSumarXP', 5, 11, 10]);
+    assert.deepEqual(guardado(), { perfilId: 5, cursoId: 1, ejercicioId: 11, accion: 'completar', xpGanada: 10, cerrarCurso: false });
 });
 
 test('completarLeccion: acepta el id de lección como string', async () => {
     prepararCurso();
-    repo.registrarProgresoYSumarXP = async () => 110;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: 110 });
     const r = await servicio.completarLeccion('a', 5, 1, '11');
     assert.equal(r.xpGanada, 10);
 });
@@ -196,12 +203,12 @@ test('completarLeccion: acepta el id de lección como string', async () => {
 test('completarLeccion: una lección bloqueada lanza error y no guarda nada', async () => {
     prepararCurso();
     await assert.rejects(() => servicio.completarLeccion('a', 5, 1, 13), { message: 'La lección todavía está bloqueada.' });
-    assert.equal(llamadas.some((l) => l[0] === 'registrarProgresoYSumarXP'), false);
+    assert.equal(sinGuardar(), false);
 });
 
 test('completarLeccion: la siguiente a la última completada sí está desbloqueada', async () => {
     prepararCurso({ completados: hechos(11) });
-    repo.registrarProgresoYSumarXP = async () => 120;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: 120 });
     const r = await servicio.completarLeccion('a', 5, 1, 12);
     assert.equal(r.xpGanada, 20);
     assert.equal(r.xpTotal, 120);
@@ -210,20 +217,21 @@ test('completarLeccion: la siguiente a la última completada sí está desbloque
 test('completarLeccion: reclamar una lección ya completada lanza "Ya habías reclamado..."', async () => {
     prepararCurso({ completados: hechos(11) });
     await assert.rejects(() => servicio.completarLeccion('a', 5, 1, 11), { message: 'Ya habías reclamado el XP de este ejercicio.' });
-    assert.equal(llamadas.some((l) => l[0] === 'registrarProgresoYSumarXP'), false);
+    assert.equal(sinGuardar(), false);
 });
 
 test('completarLeccion: omitir una lección nueva registra la omisión sin XP', async () => {
     prepararCurso();
     const r = await servicio.completarLeccion('a', 5, 1, 11, { omitir: true });
     assert.deepEqual(r, { exito: true, xpGanada: 0, xpTotal: 100, cursoCompletado: false, omitida: true });
-    assert.deepEqual(llamadas.find((l) => l[0] === 'registrarOmision'), ['registrarOmision', 5, 11]);
-    assert.equal(llamadas.some((l) => l[0] === 'registrarProgresoYSumarXP'), false);
+    assert.equal(guardado().accion, 'omitir');
+    assert.equal(guardado().ejercicioId, 11);
 });
 
 test('completarLeccion: omitir una bloqueada también lanza bloqueada', async () => {
     prepararCurso();
     await assert.rejects(() => servicio.completarLeccion('a', 5, 1, 14, { omitir: true }), { message: 'La lección todavía está bloqueada.' });
+    assert.equal(sinGuardar(), false);
 });
 
 test('completarLeccion: omitir una ya completada no cambia nada (conserva omitida del registro)', async () => {
@@ -231,37 +239,37 @@ test('completarLeccion: omitir una ya completada no cambia nada (conserva omitid
     const r = await servicio.completarLeccion('a', 5, 1, 11, { omitir: true });
     assert.equal(r.omitida, false);
     assert.equal(r.xpGanada, 0);
-    assert.equal(llamadas.some((l) => l[0] === 'registrarOmision'), false);
+    assert.equal(guardado().accion, 'ninguna');
 });
 
-test('completarLeccion: omitir una ya omitida devuelve omitida true y no registra de nuevo', async () => {
+test('completarLeccion: omitir una ya omitida devuelve omitida true y no escribe la lección', async () => {
     prepararCurso({ completados: [{ ejercicio_id: 11, omitida: true }] });
     const r = await servicio.completarLeccion('a', 5, 1, 11, { omitir: true });
     assert.equal(r.omitida, true);
-    assert.equal(llamadas.some((l) => l[0] === 'registrarOmision'), false);
+    assert.equal(guardado().accion, 'ninguna');
 });
 
 test('completarLeccion: completar una omitida recupera el XP una sola vez', async () => {
     prepararCurso({ completados: [{ ejercicio_id: 11, omitida: true }] });
-    repo.recuperarXPDeOmision = async () => 110;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: 110 });
     const r = await servicio.completarLeccion('a', 5, 1, 11);
     assert.deepEqual(r, { exito: true, xpGanada: 10, xpTotal: 110, cursoCompletado: false, omitida: false });
-    assert.deepEqual(llamadas.find((l) => l[0] === 'recuperarXPDeOmision'), ['recuperarXPDeOmision', 5, 11, 10]);
+    assert.deepEqual(guardado(), { perfilId: 5, cursoId: 1, ejercicioId: 11, accion: 'recuperar', xpGanada: 10, cerrarCurso: false });
 });
 
-test('completarLeccion: si recuperarXPDeOmision devuelve null (carrera) lanza "Ya habías reclamado..."', async () => {
+test('completarLeccion: si el repositorio devuelve xpTotal null (carrera) lanza "Ya habías reclamado..."', async () => {
     prepararCurso({ completados: [{ ejercicio_id: 11, omitida: true }] });
-    repo.recuperarXPDeOmision = async () => null;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: null });
     await assert.rejects(() => servicio.completarLeccion('a', 5, 1, 11), { message: 'Ya habías reclamado el XP de este ejercicio.' });
 });
 
 test('completarLeccion: lección sin xpRecompensa da 0 XP', async () => {
-    repo.obtenerEjerciciosDeCurso = async () => [{ id: 11, orden: 1 }];
+    repo.obtenerEjerciciosDeCurso = async () => [{ id: 11, orden: 1 }, { id: 12, orden: 2 }];
     repo.obtenerEjerciciosCompletados = async () => [];
-    repo.registrarProgresoYSumarXP = async () => 100;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: 100 });
     const r = await servicio.completarLeccion('a', 5, 1, 11);
     assert.equal(r.xpGanada, 0);
-    assert.deepEqual(llamadas.find((l) => l[0] === 'registrarProgresoYSumarXP'), ['registrarProgresoYSumarXP', 5, 11, 0]);
+    assert.equal(guardado().xpGanada, 0);
 });
 
 test('completarLeccion: usa xp 0 si el perfil no tiene xp al omitir', async () => {
@@ -271,20 +279,13 @@ test('completarLeccion: usa xp 0 si el perfil no tiene xp al omitir', async () =
     assert.equal(r.xpTotal, 0);
 });
 
-test('completarLeccion: al completar la última lección registra el curso como completado', async () => {
+test('completarLeccion: al completar la última lección pide cerrar el curso en la misma escritura', async () => {
     prepararCurso({ completados: hechos(11, 12, 13) });
-    repo.registrarProgresoYSumarXP = async () => 140;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: 140 });
     const r = await servicio.completarLeccion('a', 5, 1, 14);
-    assert.equal(r.cursoCompletado, true);
-    assert.deepEqual(llamadas.find((l) => l[0] === 'registrarCursoCompletado'), ['registrarCursoCompletado', 5, 1]);
-});
-
-test('completarLeccion: si el curso ya estaba registrado como completado no lo registra otra vez', async () => {
-    prepararCurso({ completados: hechos(11, 12, 13), completadoCurso: true });
-    repo.registrarProgresoYSumarXP = async () => 140;
-    const r = await servicio.completarLeccion('a', 5, 1, 14);
-    assert.equal(r.cursoCompletado, true);
-    assert.equal(llamadas.some((l) => l[0] === 'registrarCursoCompletado'), false);
+    assert.deepEqual(r, { exito: true, xpGanada: 40, xpTotal: 140, cursoCompletado: true, omitida: false });
+    assert.equal(guardado().cerrarCurso, true);
+    assert.equal(llamadas.some((l) => l[0] === 'registrarCursoCompletado'), false, 'no hay una segunda escritura aparte');
 });
 
 test('completarLeccion: omitir la última también completa el curso pero no da XP', async () => {
@@ -292,15 +293,16 @@ test('completarLeccion: omitir la última también completa el curso pero no da 
     const r = await servicio.completarLeccion('a', 5, 1, 14, { omitir: true });
     assert.equal(r.cursoCompletado, true);
     assert.equal(r.xpGanada, 0);
-    assert.equal(llamadas.some((l) => l[0] === 'registrarCursoCompletado'), true);
+    assert.equal(guardado().cerrarCurso, true);
+    assert.equal(guardado().accion, 'omitir');
 });
 
 test('completarLeccion: con lecciones pendientes el curso no se completa', async () => {
     prepararCurso({ completados: hechos(11) });
-    repo.registrarProgresoYSumarXP = async () => 120;
+    repo.registrarProgresoLeccion = async () => ({ xpTotal: 120 });
     const r = await servicio.completarLeccion('a', 5, 1, 12);
     assert.equal(r.cursoCompletado, false);
-    assert.equal(llamadas.some((l) => l[0] === 'registrarCursoCompletado'), false);
+    assert.equal(guardado().cerrarCurso, false);
 });
 
 // ---------- completarCurso ----------
@@ -325,7 +327,8 @@ test('completarCurso: con todo completado registra el curso y responde éxito', 
 
 test('completarCurso es idempotente: si ya estaba registrado no inserta de nuevo', async () => {
     repo.obtenerCursoPorId = async () => ({ id: 1 });
-    prepararCurso({ completados: hechos(11, 12, 13, 14), completadoCurso: true });
+    prepararCurso({ completados: hechos(11, 12, 13, 14) });
+    repo.verificarCursoCompletado = async () => true;
     const r = await servicio.completarCurso('a', 5, 1);
     assert.equal(r.exito, true);
     assert.equal(llamadas.some((l) => l[0] === 'registrarCursoCompletado'), false);

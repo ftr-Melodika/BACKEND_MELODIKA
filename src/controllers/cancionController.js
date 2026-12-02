@@ -3,7 +3,7 @@ import { Router } from "express";
 import CancionService from "../services/cancionService.js";
 import verificarToken from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
-import { validarPerfilIdCancion, validarIdCancion, validarEstrellas } from "../middlewares/validadores/validarDatosCancion.js";
+import { validarPerfilIdCancion, validarIdCancion, validarIdCancionDetalle, validarEstrellas } from "../middlewares/validadores/validarDatosCancion.js";
 
 const router = Router();
 const cancionService = new CancionService();
@@ -100,7 +100,7 @@ router.put("/perfil/:perfilId/:cancionId/estrellas", verificarToken, validarPerf
 }));
 
 // GET: Una canción
-router.get("/:id", verificarToken, catchAsync(async (req, res) => {
+router.get("/:id", verificarToken, validarIdCancionDetalle, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Canciones']
        #swagger.summary = 'Detalle de una canción' */
 
