@@ -169,6 +169,64 @@
         }
       }
     },
+    "/api/cuentas/email/reenviar": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Reenviar el correo de confirmación (responde igual exista o no la cuenta)",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/email/confirmar": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Confirmar el correo de una cuenta nueva con el código del mail",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tokenHash": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cuentas/login": {
       "post": {
         "tags": [

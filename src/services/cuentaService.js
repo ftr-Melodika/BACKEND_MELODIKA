@@ -21,6 +21,15 @@ const errorSinConexion = () => crearError("Sin conexión con el servicio de cuen
 
 const sinConexion = (error) => ESTADOS_SIN_CONEXION_SUPABASE.includes(error.status);
 
+// Qué lanzar cuando Supabase rechaza el código de un correo: solo es "enlace inválido" si el problema es del código
+const errorDeCodigoCorreo = (error, mensajeEnlaceInvalido) => {
+    if (sinConexion(error)) return errorSinConexion();
+    if (error.status >= status.INTERNAL_SERVER_ERROR || error.status === status.TOO_MANY_REQUESTS) {
+        return crearError(error.message, error.status);
+    }
+    return crearError(mensajeEnlaceInvalido, status.BAD_REQUEST);
+};
+
 class CuentaService {
     async login(email, password) {
         // 1. Verificamos las credenciales directamente con Supabase
@@ -76,7 +85,24 @@ class CuentaService {
             throw err;
         }
 
+        // Con la confirmación de correo activada, Supabase no da error si el email ya tiene cuenta:
+        // devuelve un usuario sin identidades
+        if (data.user?.identities?.length === 0) {
+            throw crearError("User already registered", status.BAD_REQUEST);
+        }
+
         return { user: data.user };
+    }
+
+    // Reenvía el correo de confirmación. Como en la recuperación, no revela si la cuenta existe.
+    async reenviarConfirmacion(email) {
+        const { error } = await authRepository.reenviarConfirmacion(email);
+        if (!error) return;
+
+        if (sinConexion(error)) throw errorSinConexion();
+
+        // El usuario no se entera, así que queda anotado (sin el email)
+        console.warn(`Correo de confirmación no reenviado: ${error.status} ${error.code ?? error.name}`);
     }
 
     // Pide el correo de recuperación. Para no revelar si la cuenta existe, solo falla cuando no se pudo
@@ -97,13 +123,7 @@ class CuentaService {
         const cliente = authRepository.crearCliente();
 
         const { error: errorCodigo } = await authRepository.verificarCodigoRecuperacion(cliente, tokenHash);
-        if (errorCodigo) {
-            if (sinConexion(errorCodigo)) throw errorSinConexion();
-            if (errorCodigo.status >= status.INTERNAL_SERVER_ERROR || errorCodigo.status === status.TOO_MANY_REQUESTS) {
-                throw crearError(errorCodigo.message, errorCodigo.status);
-            }
-            throw crearError("Enlace de recuperación inválido", status.BAD_REQUEST);
-        }
+        if (errorCodigo) throw errorDeCodigoCorreo(errorCodigo, "Enlace de recuperación inválido");
 
         const { error } = await authRepository.actualizarPassword(cliente, passwordNueva);
         // 'same_password' no es un fallo a medias: la contraseña pedida ya es la de la cuenta
@@ -112,6 +132,19 @@ class CuentaService {
         const { error: errorCierre } = await authRepository.cerrarTodasLasSesiones(cliente);
         // La contraseña ya cambió: no se le responde error al usuario, queda anotado
         if (errorCierre) console.warn(`No se pudieron cerrar las sesiones tras restablecer la contraseña: ${errorCierre.status}`);
+    }
+
+    // Confirma el correo con el código del mail. Supabase abre una sesión al hacerlo: se cierra enseguida,
+    // porque la persona inicia sesión desde la app.
+    async confirmarEmail(tokenHash) {
+        const cliente = authRepository.crearCliente();
+
+        const { error } = await authRepository.verificarCodigoConfirmacion(cliente, tokenHash);
+        if (error) throw errorDeCodigoCorreo(error, "Enlace de confirmación inválido");
+
+        const { error: errorCierre } = await authRepository.cerrarSesionDelCliente(cliente);
+        // La cuenta ya quedó confirmada: no se le responde error al usuario, queda anotado
+        if (errorCierre) console.warn(`No se pudo cerrar la sesión tras confirmar el correo: ${errorCierre.status}`);
     }
 
     // Las cuentas que entran con Google no tienen contraseña: solo se les pide a las de email.

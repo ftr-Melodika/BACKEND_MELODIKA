@@ -78,6 +78,47 @@ Se configura una sola vez en los paneles. No hay variables nuevas en el backend.
 6. Pedir la recuperación con un email no registrado: el mensaje es el mismo y no llega nada.
 7. Repetir con una cuenta de Google: después de crear la contraseña, entrar con email y revisar que en Ajustes aparezca "cambiar contraseña".
 
+## Confirmar el correo al registrarse (Supabase)
+
+Se configura una sola vez en el panel de Supabase. No hay variables nuevas en el backend ni migraciones. Usa el mismo SMTP de Resend de la sección anterior.
+
+El interruptor "Confirm email" afecta enseguida a todos, así que el orden importa:
+
+1. **Publicar el backend** con la página `/confirmar-email` (push a `main`).
+2. **Publicar la app** preparada para esto: que después del registro avise que hay que revisar el correo (sin iniciar sesión sola) y que ofrezca "reenviar correo".
+3. **Revisar el SMTP:** pasos 1 a 3 de "Recuperar contraseña". Sin eso los correos no llegan a cualquier dirección.
+4. **Supabase > Authentication > Email Templates > Confirm signup:**
+
+   Asunto: `Confirmá tu correo de Melodika`
+
+   ```html
+   <h2>¡Te damos la bienvenida a Melodika!</h2>
+   <p>Para poder iniciar sesión, confirmá tu correo:</p>
+   <p><a href="https://api.melodika.app/confirmar-email?token_hash={{ .TokenHash }}" style="display:inline-block;padding:14px 28px;border-radius:30px;background:#715ab6;color:#ffffff;font-weight:bold;text-decoration:none">Confirmar mi correo</a></p>
+   <p>El enlace sirve una sola vez y vence después de un tiempo. Si no creaste una cuenta, ignorá este correo y no toques el botón.</p>
+   ```
+
+   El enlace tiene que usar `{{ .TokenHash }}`, no `{{ .ConfirmationURL }}`.
+
+5. **Supabase > Authentication > Sign In / Providers > Email:** activar **Confirm email**.
+6. **Supabase > Authentication > Rate Limits:** revisar cuántos correos por hora permite. Cada registro y cada reenvío gasta uno.
+
+Las cuentas creadas antes de activarlo ya figuran confirmadas y siguen entrando. Las de Google no cambian. Para volver atrás, apagar "Confirm email".
+
+### Prueba de punta a punta
+
+1. Registrar una cuenta con un correo propio: llega el correo con el botón.
+2. Intentar entrar sin confirmar: responde 403 con `"codigo": "EMAIL_NO_CONFIRMADO"`.
+3. Pedir el reenvío (`POST /api/cuentas/email/reenviar`, esperar un minuto desde el registro): llega otro correo.
+4. Registrar otra vez el mismo email antes de confirmar, y anotar qué responde.
+5. Abrir el enlace del último correo y tocar "Confirmar mi correo": dice que ya podés iniciar sesión.
+6. Iniciar sesión: funciona.
+7. Tocar de nuevo el mismo enlace: dice que venció o ya se usó.
+8. Registrar el mismo email ya confirmado: responde "El correo electrónico ya está registrado."
+9. Entrar con Google: funciona igual que antes.
+
+Para probar con el backend local, cambiar en la plantilla `https://api.melodika.app` por `http://localhost:3000` y volver a poner la dirección publicada al terminar. Como el interruptor es de todo el proyecto, mientras esté activado la app publicada también exige confirmación.
+
 ## Después
 
 - Cada push a `main` se despliega solo. Si algo falla, Render > **Events** permite volver a la versión anterior con un clic.

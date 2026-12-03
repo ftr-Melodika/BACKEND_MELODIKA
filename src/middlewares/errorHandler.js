@@ -1,4 +1,4 @@
-import { mapLoginError, mapRegisterError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRecuperarPasswordError, mapRestablecerPasswordError } from "../helpers/mapperErrores/cuentaErrores.js";
+import { mapLoginError, mapRegisterError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRecuperarPasswordError, mapRestablecerPasswordError, mapConfirmarEmailError } from "../helpers/mapperErrores/cuentaErrores.js";
 import { mapCursoError } from "../helpers/mapperErrores/cursoErrores.js";
 import { mapPerfilError } from "../helpers/mapperErrores/perfilErrores.js";
 import { mapAmistadError } from "../helpers/mapperErrores/amistadErrores.js";
@@ -21,7 +21,10 @@ const resolveErrorMapper = (req) => {
     if (path.startsWith("/api/cuentas/refresh")) return mapRefrescarError;
     if (path.startsWith("/api/cuentas/password/recuperar")) return mapRecuperarPasswordError;
     if (path.startsWith("/api/cuentas/password/restablecer")) return mapRestablecerPasswordError;
-    if (req.method === "PUT" && path.startsWith("/api/cuentas/yo/password")) return mapCambiarPasswordError;
+    // Mismo caso que pedir la recuperación: solo falla si no se pudo mandar el correo
+    if (path.startsWith("/api/cuentas/email/reenviar")) return mapRecuperarPasswordError;
+    if (path.startsWith("/api/cuentas/email/confirmar")) return mapConfirmarEmailError;
+    if (req.method === "PUT" &&path.startsWith("/api/cuentas/yo/password")) return mapCambiarPasswordError;
     if (req.method === "DELETE" && path.startsWith("/api/cuentas/yo")) return mapEliminarCuentaError;
     if (path.includes("/api/cursos")) return mapCursoError;
     if (path.includes("/api/canciones")) return mapCancionError;
@@ -42,10 +45,12 @@ export const errorHandler = (error, req, res, next) => {
         mensajeUsuario: error?.message || "Hubo un error inesperado."
     };
 
-    const { codigoEstado = 500, mensajeUsuario = "Hubo un error inesperado." } = payload;
+    // codigo: identificador fijo que algunos mappers agregan para que la app reconozca el caso sin leer el texto
+    const { codigoEstado = 500, mensajeUsuario = "Hubo un error inesperado.", codigo } = payload;
 
     return res.status(codigoEstado).json({
         success: false,
         message: mensajeUsuario,
+        ...(codigo && { codigo }),
     });
 };

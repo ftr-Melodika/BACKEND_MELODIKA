@@ -2,9 +2,13 @@ import status from "http-status-codes";
 import validadores from "../validadores.js";
 import { traducirErrorDB } from "./erroresComunes.js";
 
+// Lo lee la app para ofrecer "reenviar correo": no cambiarlo
+const CODIGO_EMAIL_NO_CONFIRMADO = "EMAIL_NO_CONFIRMADO";
+
 export function mapLoginError(error) {
     let codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
     let mensajeUsuario;
+    let codigo;
     const codigoDb = validadores.obtenerCodigoDb(error);
     
     if (codigoDb) {
@@ -31,6 +35,7 @@ export function mapLoginError(error) {
             case "Email not confirmed":
                 mensajeUsuario = "Tenés que confirmar tu correo electrónico antes de iniciar sesión. Revisá tu bandeja de entrada.";
                 codigoEstado = status.FORBIDDEN;
+                codigo = CODIGO_EMAIL_NO_CONFIRMADO;
                 break;
             default:
                 mensajeUsuario = "No se pudo iniciar sesión. Verificá tus datos.";
@@ -44,8 +49,8 @@ export function mapLoginError(error) {
     } else {
         mensajeUsuario = "No se pudo iniciar sesión.";
     }
-    
-    return { codigoEstado, mensajeUsuario };
+
+    return { codigoEstado, mensajeUsuario, codigo };
 }
 
 export function mapEliminarCuentaError(error) {
@@ -102,6 +107,21 @@ export function mapRestablecerPasswordError(error) {
     }
     // El código del correo puede haber quedado usado, así que hace falta uno nuevo
     return { codigoEstado, mensajeUsuario: "No pudimos cambiar la contraseña. Pedí un enlace nuevo desde la app." };
+}
+
+export function mapConfirmarEmailError(error) {
+    const codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
+
+    if (error.message === "Enlace de confirmación inválido") {
+        return { codigoEstado, mensajeUsuario: "El enlace venció o ya se usó. Si ya confirmaste, iniciá sesión; si no, pedí otro correo desde la app." };
+    }
+    if (error.message === "Sin conexión con el servicio de cuentas") {
+        return { codigoEstado, mensajeUsuario: "No pudimos conectarnos. Probá de nuevo en un rato." };
+    }
+    if (codigoEstado === status.TOO_MANY_REQUESTS) {
+        return { codigoEstado, mensajeUsuario: "Demasiados intentos. Por favor, esperá unos minutos." };
+    }
+    return { codigoEstado, mensajeUsuario: "No pudimos confirmar tu correo. Probá de nuevo en un rato." };
 }
 
 export function mapRegisterError(error) {

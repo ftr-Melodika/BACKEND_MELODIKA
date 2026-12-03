@@ -44,6 +44,11 @@ class AuthRepository {
         });
     }
 
+    // Vuelve a mandar el correo para confirmar una cuenta nueva
+    reenviarConfirmacion(email) {
+        return authClient.auth.resend({ type: 'signup', email });
+    }
+
     // Supabase manda el correo con el enlace (la dirección sale de la plantilla configurada en su panel)
     enviarRecuperacionPassword(email) {
         return authClient.auth.resetPasswordForEmail(email);
@@ -52,6 +57,16 @@ class AuthRepository {
     // Canjea el código del correo (sirve una sola vez): el cliente queda logueado como ese usuario
     verificarCodigoRecuperacion(cliente, tokenHash) {
         return cliente.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+    }
+
+    // Canjea el código del correo de registro (sirve una sola vez) y deja la cuenta confirmada
+    verificarCodigoConfirmacion(cliente, tokenHash) {
+        return cliente.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+    }
+
+    // scope 'local' = solo la sesión que tiene abierta este cliente
+    cerrarSesionDelCliente(cliente) {
+        return cliente.auth.signOut({ scope: 'local' });
     }
 
     actualizarPassword(cliente, passwordNueva) {

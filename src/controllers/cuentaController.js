@@ -8,6 +8,7 @@ import validarDatosLogout from "../middlewares/validadores/validarDatosLogout.js
 import validarCambioPassword from "../middlewares/validadores/validarCambioPassword.js";
 import validarDatosRecuperarPassword from "../middlewares/validadores/validarDatosRecuperarPassword.js";
 import validarDatosRestablecerPassword from "../middlewares/validadores/validarDatosRestablecerPassword.js";
+import validarDatosConfirmarEmail from "../middlewares/validadores/validarDatosConfirmarEmail.js";
 import verificarToken, { olvidarToken } from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
 
@@ -17,7 +18,9 @@ const cuentaService = new CuentaService();
 // La misma respuesta exista o no la cuenta, para no revelar qué emails están registrados
 const MENSAJE_RECUPERACION_PEDIDA = "Si hay una cuenta con ese email, te mandamos un enlace para cambiar la contraseña. Revisá también el spam.";
 
-router.get("/", verificarToken, catchAsync(async (req, res) => {
+const MENSAJE_REENVIO_PEDIDO = "Si hay una cuenta sin confirmar con ese email, te mandamos otro correo. Revisá también el spam.";
+
+router.get("/", verificarToken,catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cuentas']
        #swagger.summary = 'Ruta protegida de prueba' */
     res.status(status.OK).json({
@@ -119,7 +122,41 @@ router.post("/password/restablecer", validarDatosRestablecerPassword, catchAsync
     });
 }));
 
-router.post("/login", validarLogin, catchAsync(async (req, res) => {
+// Sin verificarToken: quien no confirmó todavía no puede iniciar sesión
+router.post("/email/reenviar", validarDatosRecuperarPassword, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Reenviar el correo de confirmación (responde igual exista o no la cuenta)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { type: "object", properties: { email: { type: "string" } } } } }
+       } */
+    await cuentaService.reenviarConfirmacion(req.body.email.trim());
+
+    res.status(status.OK).json({
+        success: true,
+        message: MENSAJE_REENVIO_PEDIDO,
+        data: null
+    });
+}));
+
+// La usa la página /confirmar-email: lo que autoriza es el código del correo, no una sesión
+router.post("/email/confirmar", validarDatosConfirmarEmail, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Confirmar el correo de una cuenta nueva con el código del mail'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { type: "object", properties: { tokenHash: { type: "string" } } } } }
+       } */
+    await cuentaService.confirmarEmail(req.body.tokenHash.trim());
+
+    res.status(status.OK).json({
+        success: true,
+        message: "Correo confirmado correctamente.",
+        data: null
+    });
+}));
+
+router.post("/login", validarLogin,catchAsync(async (req, res) => {
     const cuentaIngresada = req.body;
     const resultado = await cuentaService.login(cuentaIngresada.email, cuentaIngresada.password);
 

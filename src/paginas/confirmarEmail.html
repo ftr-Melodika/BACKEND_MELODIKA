@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Melodika · Confirmar correo</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+            background: linear-gradient(160deg, #4f54c8, #715ab6); color: #fff; font-family: system-ui, sans-serif;
+        }
+        main {
+            width: 100%; max-width: 420px; padding: 24px; border-radius: 25px; text-align: center;
+            background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        h1 { font-family: Georgia, serif; font-size: 26px; margin: 0 0 20px; }
+        button {
+            width: 100%; min-height: 48px; padding: 14px 20px; border: 0; border-radius: 30px; cursor: pointer;
+            background: #b28cff; color: #fff; font-size: 16px; font-weight: bold;
+        }
+        button:disabled { opacity: 0.6; cursor: default; }
+        #mensaje { margin: 16px 0 0; color: #ffb3bd; }
+        #mensaje.exito { color: #a3fba3; }
+        [hidden] { display: none; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Confirmá tu correo</h1>
+        <!-- Se confirma con un botón y no al abrir la página: algunos correos abren los enlaces solos para revisarlos -->
+        <button id="boton" type="button">Confirmar mi correo</button>
+        <p id="mensaje" role="alert"></p>
+    </main>
+    <script>
+        const MENSAJE_ENLACE_INVALIDO = "Este enlace no es válido. Pedí uno nuevo desde la app.";
+        const MENSAJE_EXITO = "Listo, ya podés volver a la app e iniciar sesión.";
+        const MENSAJE_SIN_CONEXION = "No se pudo conectar con el servidor. Revisá tu conexión.";
+
+        const boton = document.getElementById("boton");
+        const mensaje = document.getElementById("mensaje");
+        const tokenHash = new URLSearchParams(window.location.search).get("token_hash");
+
+        const mostrar = (texto, esExito = false) => {
+            mensaje.textContent = texto;
+            mensaje.className = esExito ? "exito" : "";
+        };
+
+        if (!tokenHash) {
+            boton.hidden = true;
+            mostrar(MENSAJE_ENLACE_INVALIDO);
+        }
+
+        boton.addEventListener("click", async () => {
+            boton.disabled = true;
+            mostrar("");
+            try {
+                const respuesta = await fetch("/api/cuentas/email/confirmar", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ tokenHash })
+                });
+                const { success, message } = await respuesta.json();
+                if (success) {
+                    boton.hidden = true;
+                    return mostrar(MENSAJE_EXITO, true);
+                }
+                mostrar(message);
+            } catch {
+                mostrar(MENSAJE_SIN_CONEXION);
+            }
+            boton.disabled = false;
+        });
+    </script>
+</body>
+</html>
