@@ -8,7 +8,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --experimental-test-module-mocks --test \"tests/**/*.test.js\"",
-    "start": "node --watch src/index.js",
+    "start": "node --use-system-ca --watch src/index.js",
     "db": "node src/database/db.js",
     "swagger": "node swagger.js",
     "seed:cursos": "node src/database/seeds/seedCursos.js",

@@ -44,8 +44,23 @@ class AuthRepository {
         });
     }
 
+    // Supabase manda el correo con el enlace (la dirección sale de la plantilla configurada en su panel)
+    enviarRecuperacionPassword(email) {
+        return authClient.auth.resetPasswordForEmail(email);
+    }
+
+    // Canjea el código del correo (sirve una sola vez): el cliente queda logueado como ese usuario
+    verificarCodigoRecuperacion(cliente, tokenHash) {
+        return cliente.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+    }
+
     actualizarPassword(cliente, passwordNueva) {
         return cliente.auth.updateUser({ password: passwordNueva });
+    }
+
+    // scope 'global' = todas las sesiones del usuario, en todos los dispositivos
+    cerrarTodasLasSesiones(cliente) {
+        return cliente.auth.signOut({ scope: 'global' });
     }
 }
 

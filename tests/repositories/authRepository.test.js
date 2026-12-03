@@ -11,6 +11,8 @@ const crearCliente = () => ({
         updateUser: async (a) => { llamadas.push(['update', a]); return respuesta; },
         setSession: async (a) => { llamadas.push(['setSession', a]); return respuesta.ok ?? { error: null }; },
         signOut: async (a) => { llamadas.push(['signOut', a]); return { error: null }; },
+        resetPasswordForEmail: async (a) => { llamadas.push(['reset', a]); return respuesta; },
+        verifyOtp: async (a) => { llamadas.push(['verifyOtp', a]); return respuesta; },
     },
 });
 const url = (p) => new URL(p, import.meta.url).href;
@@ -77,4 +79,22 @@ test('cerrarSesion sin access token (venció): recupera la sesión con el refres
     llamadas.length = 0;
     await repo.cerrarSesion(null, 'RT');
     assert.deepEqual(llamadas[0], ['refresh', { refresh_token: 'RT' }]);
+});
+
+test('enviarRecuperacionPassword delega en resetPasswordForEmail', async () => {
+    llamadas.length = 0;
+    assert.equal(await repo.enviarRecuperacionPassword('a@a.com'), respuesta);
+    assert.deepEqual(llamadas[0], ['reset', 'a@a.com']);
+});
+
+test('verificarCodigoRecuperacion canjea el código como tipo recovery', async () => {
+    llamadas.length = 0;
+    await repo.verificarCodigoRecuperacion(repo.crearCliente(), 'H');
+    assert.deepEqual(llamadas[0], ['verifyOtp', { token_hash: 'H', type: 'recovery' }]);
+});
+
+test('cerrarTodasLasSesiones usa scope global', async () => {
+    llamadas.length = 0;
+    await repo.cerrarTodasLasSesiones(repo.crearCliente());
+    assert.deepEqual(llamadas[0], ['signOut', { scope: 'global' }]);
 });

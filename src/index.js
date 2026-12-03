@@ -12,6 +12,7 @@ import grupoController from "./controllers/grupoController.js";
 import rankingController from "./controllers/rankingController.js";
 import cursoController from "./controllers/cursoController.js";
 import cancionController from "./controllers/cancionController.js";
+import paginaController from "./controllers/paginaController.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import { opcionesCors } from "./helpers/configCors.js";
 
@@ -32,6 +33,7 @@ app.use("/api/perfiles", rankingController);
 app.use("/api/perfiles", perfilController);
 app.use("/api/cursos", cursoController);
 app.use("/api/canciones", cancionController);
+app.use(paginaController);
 
 app.get('/', (req, res) => {
     res.send('Hello World!');

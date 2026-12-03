@@ -12,6 +12,9 @@ const resetAuth = () => {
     auth.refreshSession = async () => ({ data: { session: null }, error: null });
     auth.updateUser = async () => ({ error: null });
     auth.cerrarSesion = async () => ({ error: null });
+    auth.resetPasswordForEmail = async () => ({ error: null });
+    auth.verifyOtp = async () => ({ error: null });
+    auth.cerrarTodas = async () => ({ error: null });
     compartido.signUp = async () => ({ data: { user: null }, error: null });
     repo.eliminarPorAuthId = async () => {};
 };
@@ -31,6 +34,9 @@ class AuthRepositoryFalso {
     }
     cerrarSesion(accessToken, refreshToken) { return auth.cerrarSesion(accessToken, refreshToken); }
     actualizarPassword(cliente, passwordNueva) { return auth.updateUser({ password: passwordNueva }); }
+    enviarRecuperacionPassword(email) { return auth.resetPasswordForEmail(email); }
+    verificarCodigoRecuperacion(cliente, tokenHash) { return auth.verifyOtp(tokenHash); }
+    cerrarTodasLasSesiones() { return auth.cerrarTodas(); }
 }
 mock.module(url('../../src/repositories/authRepository.js'), { defaultExport: AuthRepositoryFalso });
 class CuentaRepositoryFalso {
@@ -256,4 +262,69 @@ test('cerrarSesion es idempotente: si Supabase da error o se cae, no lanza', asy
     assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: false });
     auth.cerrarSesion = async () => { throw new Error('sin red'); };
     assert.deepEqual(await servicio.cerrarSesion('AT', 'RT'), { cerrada: false });
+});
+
+// ---------- recuperar contraseña ----------
+test('solicitarRecuperacionPassword no revela rechazos que dependen de la cuenta', async () => {
+    const aviso = mock.method(console, 'warn', () => {});
+    for (const estado of [400, 429, 500, 504]) {
+        auth.resetPasswordForEmail = async () => ({ error: { status: estado, name: 'AuthApiError' } });
+        await servicio.solicitarRecuperacionPassword('a@a.com');
+    }
+    assert.equal(aviso.mock.callCount(), 4);
+    assert.ok(!JSON.stringify(aviso.mock.calls.map((c) => c.arguments)).includes('a@a.com'));
+    aviso.mock.restore();
+});
+
+test('solicitarRecuperacionPassword lanza 503 si no se llega a Supabase', async () => {
+    for (const estado of [0, 502, 503]) {
+        auth.resetPasswordForEmail = async () => ({ error: { status: estado } });
+        await assert.rejects(() => servicio.solicitarRecuperacionPassword('a@a.com'), { status: 503, message: 'Sin conexión con el servicio de cuentas' });
+    }
+});
+
+// ---------- restablecer contraseña ----------
+const espiarRestablecer = () => {
+    const pasos = [];
+    auth.verifyOtp = async (t) => { pasos.push(`codigo:${t}`); return { error: null }; };
+    auth.updateUser = async () => { pasos.push('guardar'); return { error: null }; };
+    auth.cerrarTodas = async () => { pasos.push('cerrar'); return { error: null }; };
+    return pasos;
+};
+
+test('restablecerPassword canjea el código, guarda y cierra las sesiones, en ese orden', async () => {
+    const pasos = espiarRestablecer();
+    await servicio.restablecerPassword('H', 'Nueva1!');
+    assert.deepEqual(pasos, ['codigo:H', 'guardar', 'cerrar']);
+    assert.equal(clientesCreados.length, 1);
+});
+
+test('restablecerPassword con código vencido lanza 400 y no guarda nada', async () => {
+    const pasos = espiarRestablecer();
+    auth.verifyOtp = async () => ({ error: { status: 403, code: 'otp_expired' } });
+    await assert.rejects(() => servicio.restablecerPassword('H', 'Nueva1!'), { status: 400, message: 'Enlace de recuperación inválido' });
+    assert.deepEqual(pasos, []);
+});
+
+test('restablecerPassword con la misma contraseña igual cierra las sesiones', async () => {
+    const pasos = espiarRestablecer();
+    auth.updateUser = async () => ({ error: { status: 422, code: 'same_password' } });
+    await servicio.restablecerPassword('H', 'Nueva1!');
+    assert.deepEqual(pasos, ['codigo:H', 'cerrar']);
+});
+
+test('restablecerPassword: si falla al guardar lanza y no cierra sesiones', async () => {
+    const pasos = espiarRestablecer();
+    auth.updateUser = async () => ({ error: { status: 500, message: 'x' } });
+    await assert.rejects(() => servicio.restablecerPassword('H', 'Nueva1!'), { status: 500 });
+    assert.deepEqual(pasos, ['codigo:H']);
+});
+
+test('restablecerPassword: si solo falla el cierre de sesiones no lanza', async () => {
+    const aviso = mock.method(console, 'warn', () => {});
+    espiarRestablecer();
+    auth.cerrarTodas = async () => ({ error: { status: 500 } });
+    await servicio.restablecerPassword('H', 'Nueva1!');
+    assert.equal(aviso.mock.callCount(), 1);
+    aviso.mock.restore();
 });

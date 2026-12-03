@@ -5,11 +5,21 @@ import CuentaRepository from '../repositories/cuentaRepository.js';
 const cuentaRepository = new CuentaRepository();
 const authRepository = new AuthRepository();
 
+// Estados de Supabase que significan "no se llegó al servicio" (0 = falló la red). No incluye 500 ni 504:
+// pueden venir de un fallo al enviar el correo, que solo ocurre con cuentas que existen.
+const ESTADOS_SIN_CONEXION_SUPABASE = [0, 502, 503];
+
 const armarSesion = (session) => ({
     token: session.access_token,
     refreshToken: session.refresh_token,
     expiresAt: session.expires_at, // segundos desde epoch
 });
+
+const crearError = (mensaje, codigoEstado) => Object.assign(new Error(mensaje), { status: codigoEstado });
+
+const errorSinConexion = () => crearError("Sin conexión con el servicio de cuentas", status.SERVICE_UNAVAILABLE);
+
+const sinConexion = (error) => ESTADOS_SIN_CONEXION_SUPABASE.includes(error.status);
 
 class CuentaService {
     async login(email, password) {
@@ -67,6 +77,41 @@ class CuentaService {
         }
 
         return { user: data.user };
+    }
+
+    // Pide el correo de recuperación. Para no revelar si la cuenta existe, solo falla cuando no se pudo
+    // llegar a Supabase: cualquier otro rechazo (límite de envíos, fallo del correo) termina igual que un éxito.
+    async solicitarRecuperacionPassword(email) {
+        const { error } = await authRepository.enviarRecuperacionPassword(email);
+        if (!error) return;
+
+        if (sinConexion(error)) throw errorSinConexion();
+
+        // El usuario no se entera, así que queda anotado para poder detectar un correo mal configurado (sin el email)
+        console.warn(`Recuperación de contraseña no enviada: ${error.status} ${error.code ?? error.name}`);
+    }
+
+    // Fija la contraseña nueva con el código del correo y cierra todas las sesiones abiertas.
+    async restablecerPassword(tokenHash, passwordNueva) {
+        // Cliente propio de esta operación: queda logueado como el dueño del código
+        const cliente = authRepository.crearCliente();
+
+        const { error: errorCodigo } = await authRepository.verificarCodigoRecuperacion(cliente, tokenHash);
+        if (errorCodigo) {
+            if (sinConexion(errorCodigo)) throw errorSinConexion();
+            if (errorCodigo.status >= status.INTERNAL_SERVER_ERROR || errorCodigo.status === status.TOO_MANY_REQUESTS) {
+                throw crearError(errorCodigo.message, errorCodigo.status);
+            }
+            throw crearError("Enlace de recuperación inválido", status.BAD_REQUEST);
+        }
+
+        const { error } = await authRepository.actualizarPassword(cliente, passwordNueva);
+        // 'same_password' no es un fallo a medias: la contraseña pedida ya es la de la cuenta
+        if (error && error.code !== 'same_password') throw crearError(error.message, error.status);
+
+        const { error: errorCierre } = await authRepository.cerrarTodasLasSesiones(cliente);
+        // La contraseña ya cambió: no se le responde error al usuario, queda anotado
+        if (errorCierre) console.warn(`No se pudieron cerrar las sesiones tras restablecer la contraseña: ${errorCierre.status}`);
     }
 
     // Las cuentas que entran con Google no tienen contraseña: solo se les pide a las de email.

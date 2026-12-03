@@ -80,6 +80,30 @@ export function mapCambiarPasswordError(error) {
     }
 }
 
+// El service solo lanza cuando no pudo llegar a Supabase; el resto es un fallo inesperado.
+export function mapRecuperarPasswordError(error) {
+    return {
+        codigoEstado: error.status || status.INTERNAL_SERVER_ERROR,
+        mensajeUsuario: "No pudimos mandar el mail. Probá de nuevo en un rato."
+    };
+}
+
+export function mapRestablecerPasswordError(error) {
+    const codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
+
+    if (error.message === "Enlace de recuperación inválido") {
+        return { codigoEstado, mensajeUsuario: "El enlace venció o ya se usó. Pedí uno nuevo desde la app." };
+    }
+    if (error.message === "Sin conexión con el servicio de cuentas") {
+        return { codigoEstado, mensajeUsuario: "No pudimos conectarnos. Probá de nuevo en un rato." };
+    }
+    if (codigoEstado === status.TOO_MANY_REQUESTS) {
+        return { codigoEstado, mensajeUsuario: "Demasiados intentos. Por favor, esperá unos minutos." };
+    }
+    // El código del correo puede haber quedado usado, así que hace falta uno nuevo
+    return { codigoEstado, mensajeUsuario: "No pudimos cambiar la contraseña. Pedí un enlace nuevo desde la app." };
+}
+
 export function mapRegisterError(error) {
     let codigoEstado = error.status || status.BAD_REQUEST;
     let mensajeUsuario;

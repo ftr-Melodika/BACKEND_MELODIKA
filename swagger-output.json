@@ -108,6 +108,67 @@
         }
       }
     },
+    "/api/cuentas/password/recuperar": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Pedir el correo para recuperar la contraseña (responde igual exista o no la cuenta)",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/password/restablecer": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Fijar la contraseña nueva con el código del correo (cierra todas las sesiones)",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tokenHash": {
+                    "type": "string"
+                  },
+                  "passwordNueva": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cuentas/login": {
       "post": {
         "tags": [

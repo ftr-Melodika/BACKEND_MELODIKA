@@ -2,7 +2,7 @@ import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as h from '../_ayudas/appControlador.js';
 
-const servicio = h.servicioFalso(['login', 'refrescarSesion', 'cerrarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword']);
+const servicio = h.servicioFalso(['login', 'refrescarSesion', 'cerrarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword', 'solicitarRecuperacionPassword', 'restablecerPassword']);
 servicio.tieneContraseña = mock.fn(() => true);
 h.mockearModulo(mock, 'services/cuentaService.js', { defaultExport: h.claseFalsa(servicio) });
 h.mockearSupabase(mock);
@@ -221,4 +221,65 @@ test('POST /logout: refreshToken que no es texto -> 400', async () => {
     const r = await app.pedir('POST', '/api/cuentas/logout', { token: null, body: { refreshToken: 123 } });
     assert.equal(r.status, 400);
     assert.equal(r.json.success, false);
+});
+
+test('POST /password/recuperar: sin token -> 200 con mensaje neutro y el email recortado', async () => {
+    const r = await app.pedir('POST', '/api/cuentas/password/recuperar', { token: null, body: { email: '  ana@correo.com  ' } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, {
+        success: true,
+        message: 'Si hay una cuenta con ese email, te mandamos un enlace para cambiar la contraseña. Revisá también el spam.',
+        data: null,
+    });
+    assert.deepEqual(llamada('solicitarRecuperacionPassword'), ['ana@correo.com']);
+});
+
+test('POST /password/recuperar: email ausente o mal formado -> 400 sin llamar al service', async () => {
+    const antes = servicio.solicitarRecuperacionPassword.mock.callCount();
+    for (const body of [undefined, {}, { email: 'ana' }, { email: 123 }]) {
+        const r = await app.pedir('POST', '/api/cuentas/password/recuperar', { token: null, body });
+        assert.equal(r.status, 400, JSON.stringify(body));
+        assert.equal(r.json.message, 'Ingresá un email válido.');
+    }
+    assert.equal(servicio.solicitarRecuperacionPassword.mock.callCount(), antes);
+});
+
+test('POST /password/recuperar: sin conexión -> 503 con su mensaje', async () => {
+    fallar('solicitarRecuperacionPassword', Object.assign(new Error('Sin conexión con el servicio de cuentas'), { status: 503 }));
+    const r = await app.pedir('POST', '/api/cuentas/password/recuperar', { token: null, body: { email: 'ana@correo.com' } });
+    assert.equal(r.status, 503);
+    assert.equal(r.json.message, 'No pudimos mandar el mail. Probá de nuevo en un rato.');
+});
+
+const restablecerOk = { tokenHash: 'codigo', passwordNueva: 'Nueva1!' };
+
+test('POST /password/restablecer: válido -> 200 y el service recibe código y contraseña', async () => {
+    const r = await app.pedir('POST', '/api/cuentas/password/restablecer', { token: null, body: restablecerOk });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { success: true, message: 'Contraseña actualizada correctamente.', data: null });
+    assert.deepEqual(llamada('restablecerPassword'), ['codigo', 'Nueva1!']);
+});
+
+test('POST /password/restablecer: sin código o con contraseña inválida -> 400 sin gastar el código', async () => {
+    const antes = servicio.restablecerPassword.mock.callCount();
+    for (const body of [undefined, { passwordNueva: 'Nueva1!' }, { tokenHash: '  ', passwordNueva: 'Nueva1!' }, { tokenHash: 'c' }, { tokenHash: 'c', passwordNueva: 'abc' }]) {
+        const r = await app.pedir('POST', '/api/cuentas/password/restablecer', { token: null, body });
+        assert.equal(r.status, 400, JSON.stringify(body));
+    }
+    assert.equal(servicio.restablecerPassword.mock.callCount(), antes);
+});
+
+test('POST /password/restablecer: errores del service salen por su mapper', async () => {
+    const casos = [
+        ['Enlace de recuperación inválido', 400, 'El enlace venció o ya se usó. Pedí uno nuevo desde la app.'],
+        ['Sin conexión con el servicio de cuentas', 503, 'No pudimos conectarnos. Probá de nuevo en un rato.'],
+        ['x', 429, 'Demasiados intentos. Por favor, esperá unos minutos.'],
+        ['x', 500, 'No pudimos cambiar la contraseña. Pedí un enlace nuevo desde la app.'],
+    ];
+    for (const [texto, codigo, mensaje] of casos) {
+        fallar('restablecerPassword', Object.assign(new Error(texto), { status: codigo }));
+        const r = await app.pedir('POST', '/api/cuentas/password/restablecer', { token: null, body: restablecerOk });
+        assert.equal(r.status, codigo);
+        assert.equal(r.json.message, mensaje);
+    }
 });

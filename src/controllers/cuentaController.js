@@ -6,11 +6,16 @@ import validarLogin from "../middlewares/validadores/validarDatosLogin.js";
 import validarRefreshToken from "../middlewares/validadores/validarDatosRefresh.js";
 import validarDatosLogout from "../middlewares/validadores/validarDatosLogout.js";
 import validarCambioPassword from "../middlewares/validadores/validarCambioPassword.js";
+import validarDatosRecuperarPassword from "../middlewares/validadores/validarDatosRecuperarPassword.js";
+import validarDatosRestablecerPassword from "../middlewares/validadores/validarDatosRestablecerPassword.js";
 import verificarToken, { olvidarToken } from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
 
 const router = Router();
 const cuentaService = new CuentaService();
+
+// La misma respuesta exista o no la cuenta, para no revelar qué emails están registrados
+const MENSAJE_RECUPERACION_PEDIDA = "Si hay una cuenta con ese email, te mandamos un enlace para cambiar la contraseña. Revisá también el spam.";
 
 router.get("/", verificarToken, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cuentas']
@@ -72,6 +77,40 @@ router.put("/yo/password", verificarToken, validarCambioPassword, catchAsync(asy
            content: { "application/json": { schema: { type: "object", properties: { passwordActual: { type: "string" }, passwordNueva: { type: "string" } } } } }
        } */
     await cuentaService.cambiarPassword(req.user, req.body.passwordActual, req.body.passwordNueva);
+
+    res.status(status.OK).json({
+        success: true,
+        message: "Contraseña actualizada correctamente.",
+        data: null
+    });
+}));
+
+// Sin verificarToken: quien olvidó la contraseña no tiene sesión (si llega un token viejo, se ignora)
+router.post("/password/recuperar", validarDatosRecuperarPassword, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Pedir el correo para recuperar la contraseña (responde igual exista o no la cuenta)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { type: "object", properties: { email: { type: "string" } } } } }
+       } */
+    await cuentaService.solicitarRecuperacionPassword(req.body.email.trim());
+
+    res.status(status.OK).json({
+        success: true,
+        message: MENSAJE_RECUPERACION_PEDIDA,
+        data: null
+    });
+}));
+
+// La usa la página /restablecer-password: lo que autoriza es el código del correo, no una sesión
+router.post("/password/restablecer", validarDatosRestablecerPassword, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Fijar la contraseña nueva con el código del correo (cierra todas las sesiones)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { type: "object", properties: { tokenHash: { type: "string" }, passwordNueva: { type: "string" } } } } }
+       } */
+    await cuentaService.restablecerPassword(req.body.tokenHash.trim(), req.body.passwordNueva);
 
     res.status(status.OK).json({
         success: true,
