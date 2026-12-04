@@ -110,6 +110,7 @@ El agente principal es el responsable del resultado: revisa lo que hizo cada sub
 ## 13. Flujo de trabajo
 - Leer el código existente antes de editar y seguir su estilo.
 - Cambios mínimos y enfocados en lo pedido.
+- Documentar los cambios relevantes (funcionalidad, endpoints, comportamiento o base de datos) en `ACTUALIZACIONES.md` en una entrada por tarea —sin anotar cada edición menor— con lo más nuevo arriba, fecha y hora, y aclarando si requiere migración o cambios en el frontend.
 - No hacer commits ni tocar `.env` salvo que se pida.
 - Ante ambigüedad, preguntar.
 
