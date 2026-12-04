@@ -1,13 +1,10 @@
-import GrupoRepository, { CODIGO_REPETIDO } from '../repositories/grupoRepository.js';
+import GrupoRepository from '../repositories/grupoRepository.js';
 import amistadService from './amistadService.js';
 import perfilService from './perfilService.js';
-import { generarCodigoGrupo } from '../helpers/codigoGrupo.js';
 import { mismoPerfil } from '../helpers/relacionAmistad.js';
+import { ROL_ADMIN } from '../helpers/rolesGrupo.js';
 
 const grupoRepository = new GrupoRepository();
-
-// Con 62^8 códigos posibles, que se repita dos veces seguidas es casi imposible
-const INTENTOS_CODIGO = 3;
 
 // Los campos se copian uno por uno: acá no viaja avatarUrl (hay fotos de más de 100 KB y el
 // chat se consulta cada pocos segundos) ni cuentaId, fecha de nacimiento o género.
@@ -24,6 +21,7 @@ const aMensaje = (fila, perfilId) => ({
 
 class GrupoService {
 
+    // A un grupo solo se entra cuando alguien de adentro te agrega: no hay búsqueda ni códigos
     // La pertenencia se consulta en cada llamada: no depende de lo que recuerde el cliente
     async _obtenerGrupo(grupoId, perfilId) {
         const grupo = await grupoRepository.obtenerPorId(grupoId, perfilId);
@@ -38,6 +36,7 @@ class GrupoService {
         if (!grupo.unido) {
             throw new Error("No sos miembro de este grupo");
         }
+        return grupo;
     }
 
     async _exigirMensaje(grupoId, mensajeId) {
@@ -46,33 +45,43 @@ class GrupoService {
         }
     }
 
+    // Quien no es miembro no ve nada del grupo
     async _armarDetalle(grupoId, perfilId) {
-        const grupo = await this._obtenerGrupo(grupoId, perfilId);
-        const miembros = grupo.unido ? await grupoRepository.listarMiembros(grupoId) : [];
+        const grupo = await this.exigirMembresia(grupoId, perfilId);
+        const miembros = await grupoRepository.listarMiembros(grupoId);
+        const esAdmin = miembros.some(m => mismoPerfil(m.id, perfilId) && m.rol === ROL_ADMIN);
         return {
             id: grupo.id,
             nombre: grupo.nombre,
             descripcion: grupo.descripcion,
             totalMiembros: grupo.total_miembros,
             esCreador: mismoPerfil(grupo.creador_id, perfilId),
-            esPrivado: grupo.es_privado,
-            // Solo quien ya está adentro ve el código, para poder pasárselo a otros
-            codigo: grupo.unido ? grupo.codigo : null,
-            unido: grupo.unido,
-            miembros,
+            esAdmin,
+            fotoUrl: grupo.foto_url ?? null,
+            permisos: {
+                soloAdminsEnvian: grupo.solo_admins_envian === true,
+                todosEditan: grupo.todos_editan === true,
+                todosAgregan: grupo.todos_agregan === true,
+            },
+            // Lo que puede hacer quien está mirando, ya resuelto
+            puedeEnviar: esAdmin || grupo.solo_admins_envian !== true,
+            puedeEditar: esAdmin || grupo.todos_editan === true,
+            puedeAgregar: esAdmin || grupo.todos_agregan === true,
+            unido: true,
+            miembros: miembros.map(m => ({ ...m, esCreador: mismoPerfil(grupo.creador_id, m.id) })),
         };
     }
 
-    async listarMisGrupos(authId, perfilId) {
+    async listarMisGrupos(authId, perfilId, texto = null) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
-        const filas = await grupoRepository.listarDePerfil(perfilId);
+        const filas = await grupoRepository.listarDePerfil(perfilId, texto);
         return filas.map(fila => ({
             id: fila.id,
             nombre: fila.nombre,
             descripcion: fila.descripcion,
             totalMiembros: fila.total_miembros,
             esCreador: mismoPerfil(fila.creador_id, perfilId),
-            esPrivado: fila.es_privado,
+            fotoUrl: fila.foto_url ?? null,
             ultimoMensaje: fila.ultimo_created_at
                 ? {
                     contenido: fila.ultimo_contenido,
@@ -83,21 +92,8 @@ class GrupoService {
         }));
     }
 
-    async buscarGrupos(authId, perfilId, texto) {
-        await perfilService.validarAccesoPerfil(authId, perfilId);
-        const filas = await grupoRepository.buscar(perfilId, texto);
-        return filas.map(fila => ({
-            id: fila.id,
-            nombre: fila.nombre,
-            descripcion: fila.descripcion,
-            totalMiembros: fila.total_miembros,
-            esPrivado: fila.es_privado,
-            unido: fila.unido,
-        }));
-    }
-
     // Solo se puede sumar directo a amigos aceptados (y con perfil activo)
-    async _exigirQueSeanAmigos(perfilId, miembroIds) {
+    async exigirQueSeanAmigos(perfilId, miembroIds) {
         if (miembroIds.length === 0) return;
         const amigos = await amistadService.filtrarAmigos(perfilId, miembroIds);
         if (amigos.length !== miembroIds.length) {
@@ -105,23 +101,10 @@ class GrupoService {
         }
     }
 
-    // Un grupo privado recibe un código al azar; si justo lo tiene otro grupo, se prueba con otro
-    async _crearConCodigo(perfilId, nombre, descripcion, miembroIds, esPrivado) {
-        for (let intento = 0; intento < INTENTOS_CODIGO; intento++) {
-            const codigo = esPrivado ? generarCodigoGrupo() : null;
-            const resultado = await grupoRepository.crear(perfilId, nombre, descripcion, miembroIds, codigo);
-            if (resultado !== CODIGO_REPETIDO) return resultado;
-        }
-        throw new Error("No se pudo generar el código del grupo");
-    }
-
-    async crearGrupo(authId, perfilId, nombre, descripcion, miembroIds = [], esPrivado = false) {
+    async crearGrupo(authId, perfilId, nombre, descripcion, miembroIds = []) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
-        await this._exigirQueSeanAmigos(perfilId, miembroIds);
-        const grupoId = await this._crearConCodigo(perfilId, nombre, descripcion, miembroIds, esPrivado);
-        if (!grupoId) {
-            throw new Error("Ya existe un grupo con ese nombre");
-        }
+        await this.exigirQueSeanAmigos(perfilId, miembroIds);
+        const grupoId = await grupoRepository.crear(perfilId, nombre, descripcion, miembroIds);
         return this._armarDetalle(grupoId, perfilId);
     }
 
@@ -130,34 +113,13 @@ class GrupoService {
         return this._armarDetalle(grupoId, perfilId);
     }
 
-    // A un grupo público entra cualquiera. A uno privado, solo con su código exacto.
-    // Quien ya es miembro no necesita código (unirse de nuevo no cambia nada).
-    async unirse(authId, perfilId, grupoId, codigo = null) {
-        await perfilService.validarAccesoPerfil(authId, perfilId);
-        const grupo = await this._obtenerGrupo(grupoId, perfilId);
-        if (grupo.es_privado && !grupo.unido) {
-            if (!codigo) throw new Error("El grupo es privado");
-            if (codigo !== grupo.codigo) throw new Error("Código de grupo incorrecto");
-        }
-        await grupoRepository.agregarMiembro(grupoId, perfilId);
-        return { grupoId, unido: true, grupo: await this._armarDetalle(grupoId, perfilId) };
-    }
-
-    // Para quien solo tiene el código: busca el grupo privado que lo tiene y entra
-    async unirseConCodigo(authId, perfilId, codigo) {
-        await perfilService.validarAccesoPerfil(authId, perfilId);
-        const grupoId = await grupoRepository.obtenerIdPorCodigo(codigo);
-        if (!grupoId) {
-            throw new Error("Código de grupo incorrecto");
-        }
-        await grupoRepository.agregarMiembro(grupoId, perfilId);
-        return { grupoId, unido: true, grupo: await this._armarDetalle(grupoId, perfilId) };
-    }
-
     async salir(authId, perfilId, grupoId) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
         await this._obtenerGrupo(grupoId, perfilId);
-        await grupoRepository.quitarMiembro(grupoId, perfilId);
+        const { unicoAdmin } = await grupoRepository.quitarMiembro(grupoId, perfilId);
+        if (unicoAdmin) {
+            throw new Error("Sos el único admin del grupo");
+        }
         return { grupoId, unido: false };
     }
 
@@ -190,7 +152,10 @@ class GrupoService {
 
     async enviarMensaje(authId, perfilId, grupoId, contenido) {
         const { perfilExistente } = await perfilService.validarAccesoPerfil(authId, perfilId);
-        await this.exigirMembresia(grupoId, perfilId);
+        const grupo = await this.exigirMembresia(grupoId, perfilId);
+        if (grupo.solo_admins_envian && grupo.mi_rol !== ROL_ADMIN) {
+            throw new Error("Solo los admins pueden enviar mensajes");
+        }
 
         const fila = await grupoRepository.crearMensaje(grupoId, perfilId, contenido);
         return aMensaje({

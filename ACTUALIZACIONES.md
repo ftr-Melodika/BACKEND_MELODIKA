@@ -2,6 +2,54 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-03 · El único admin no puede salir
+- `DELETE .../salir` responde 409 ("designá otro admin antes de salir") si sos el único admin y quedan integrantes. Si estás solo, podés salir.
+- Un grupo todavía puede quedar sin admins si el único admin elimina su perfil o su cuenta.
+
+## 2026-12-03 · Grupos sin admins, nombres repetidos y limpieza
+- Si un grupo queda sin admins activos, "solo admins envían" deja de aplicar y todos pueden escribir.
+- Dos grupos pueden llamarse igual (migración `016`).
+- Borrados `chats.es_privado`, `chats.codigo`, `chats.requiere_aprobacion` y la tabla `chat_solicitudes` (migración `017`; no tenían datos).
+- `016` y `017` aplicadas. Cualquier copia del backend sin estos cambios falla en las rutas de grupos: actualizar antes de usarla.
+
+## 2026-12-03 · Buscador entre mis grupos
+- `GET .../grupos/mios?q=texto` filtra mis grupos por nombre del grupo, o por nombre o usuario de otro integrante. Sin `q` responde igual que antes.
+
+## 2026-12-03 · Los grupos dejan de ser públicos (reemplaza parte de las dos entradas de abajo)
+- Cada persona ve solo sus grupos y se entra únicamente cuando alguien de adentro la agrega desde sus amigos.
+- Sacados: `GET .../grupos/buscar`, `POST .../unirse`, `POST .../unirse-con-codigo`, `POST .../codigo`, los pedidos de ingreso, `esPrivado` (al crear, en ajustes y en las respuestas), `codigo`, `requiereAprobacion`, `solicitudes` y `solicitudPendiente`.
+- El detalle de un grupo ajeno responde 403.
+- Quedan sin uso en la base `chats.es_privado`, `chats.codigo`, `chats.requiere_aprobacion` y la tabla `chat_solicitudes`.
+- El frontend tiene que quitar el buscador y las pantallas de unirse.
+
+## 2026-12-03 · Ajustes de grupo estilo WhatsApp
+- Foto del grupo (`fotoUrl` en el `PATCH`, data URI hasta 200.000 caracteres).
+- `PATCH .../ajustes` (solo admins): `soloAdminsEnvian`, `todosEditan`, `todosAgregan`, `requiereAprobacion`, `esPrivado`. `POST .../codigo` genera un código nuevo.
+- Con aprobación, unirse deja un pedido (`unido: false`, `solicitudPendiente: true`); los admins lo aceptan (`POST .../solicitudes/:solicitanteId/aceptar`) o rechazan (`DELETE`). Lo que agrega un miembro común también queda pendiente. `salir` cancela el propio pedido.
+- Detalle del grupo suma `fotoUrl`, `permisos`, `puedeEnviar`, `puedeEditar`, `puedeAgregar`, `solicitudPendiente` y `solicitudes`; las listas suman `fotoUrl`.
+- Los valores por defecto dejan todo como antes. Migración `015` aplicada. Falta la pantalla en el frontend.
+
+## 2026-12-03 · Admins de grupo (endpoints nuevos)
+- Bajo `/api/perfiles/:id/grupos/:grupoId`, solo para admins: `PATCH` (nombre y descripción), `POST /miembros` (`{ miembroIds }`, solo amigos), `DELETE /miembros/:miembroId`, `POST` y `DELETE /miembros/:miembroId/admin`.
+- A quien creó el grupo, mientras sea admin, no se lo puede sacar ni quitar el admin. Sobre uno mismo no se puede (para irse está Salir).
+- A quien sacan no puede volver solo, ni con el código, hasta que un admin lo agregue (403).
+- El detalle del grupo suma `esAdmin` y `miembros[].esCreador`.
+- Migración `014` aplicada. Swagger regenerado. Falta la pantalla en el frontend.
+
+## 2026-12-03 · Nombre de perfil único e índice repetido
+- Migración `012`: una cuenta no puede tener dos perfiles activos con el mismo nombre. Ahora también al editar (responde 409). Los perfiles dados de baja no cuentan.
+- Migración `013`: borrado el índice repetido `idx_progreso_curso`.
+- Las dos están aplicadas en la base.
+- Grupos, decidido: no tienen dueño sino admins. Si se van todos, el grupo queda sin admin y no se borra (hoy ya es así).
+
+## 2026-12-03 22:20 · Cursos nuevos según el temario definitivo
+- 13 cursos y 58 clases según `docs/temario-definitivo.md`, sin videos. Ya cargados en la base.
+- Todos los alumnos arrancan de cero. Respaldo de lo anterior: `backups/cursos-2026-12-04T00-37-21-904Z.json`.
+- Rutas, campos y respuestas sin cambios. Sin migraciones.
+- `docs/temario-guitarra.md` quedó como documento viejo.
+- Diferencia con el temario: el rasgueo abajo-arriba se muestra sin puntaje en la app.
+- A confirmar con las grabaciones: tempos de Horse With No Name, El fantasma y Cuando no estás.
+
 ## 2026-12-02 15:24 · Prueba completa con cuentas reales
 - Se probó contra Supabase con 2 cuentas de prueba (ya borradas, sin datos sobrantes): sesión y logout, perfiles, cursos y lecciones, canciones, amistades, grupos, mensajes y rankings.
 - Resultado: sin errores 500. Crear 6 perfiles a la vez deja exactamente 4. Completar la última lección dos veces a la vez paga el XP una sola vez. Tras el logout, `/refresh` con ese token da 401 y las otras sesiones siguen vivas. La racha vencida se muestra en 0 sin modificar la base.
@@ -29,7 +77,4 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 - Rutas, campos y respuestas de éxito sin cambios. Sin migraciones.
 
 ## Pendiente
-- Índice UNIQUE en `perfiles (cuenta_id, lower(nombre))` (requiere migración).
-- Índice repetido `idx_progreso_curso`.
-- Al eliminar una cuenta, los grupos que creó quedan sin creador y sin miembros (decidir si se borran).
-- Diferencias del seed de cursos con `docs/temario-guitarra.md` (las atiende otra persona).
+- El tope de 50 integrantes se controla al crear y por cada tanda que se agrega, no sobre el total.

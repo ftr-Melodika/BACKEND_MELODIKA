@@ -57,11 +57,20 @@ const doc = {
       CrearGrupo: {
         $nombre: "Guitarristas Principiantes",
         descripcion: "Grupo para compartir avances",
-        miembroIds: ["uuid-de-un-amigo"],
-        esPrivado: false
+        miembroIds: ["uuid-de-un-amigo"]
       },
-      CodigoGrupo: {
-        $codigo: "aB3dE9xZ"
+      EditarGrupo: {
+        nombre: "Nuevo nombre del grupo",
+        descripcion: "Nueva descripción",
+        fotoUrl: "data:image/jpeg;base64,..."
+      },
+      AgregarMiembrosGrupo: {
+        $miembroIds: ["uuid-de-un-amigo"]
+      },
+      AjustesGrupo: {
+        soloAdminsEnvian: false,
+        todosEditan: false,
+        todosAgregan: false
       },
       MensajeGrupo: {
         $contenido: "Hola a todos!"

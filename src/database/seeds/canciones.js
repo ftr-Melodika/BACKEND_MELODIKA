@@ -109,7 +109,7 @@ const CANCIONES_BASE = [
     consejo: 'Solo dos acordes, Em y D: un golpe hacia abajo por tiempo y cambiá de acorde en cada compás.',
   },
   {
-    // Curso 4 (docs/temario-definitivo.md): solo el estribillo, en La – Mim (medio tono más abajo que la
+    // Curso 7 (docs/temario-definitivo.md): solo el estribillo, en La – Mim (medio tono más abajo que la
     // grabación, que está en Si♭). Un compás de 4 tiempos por acorde y un solo golpe ↓ por compás.
     // Sin letra. A CONFIRMAR con la grabación: los compases por acorde y el tempo de 128 BPM.
     id: 'sera', titulo: 'Será', artista: 'Las Pelotas', bpm: 128, capo: 0, // A CONFIRMAR
@@ -141,7 +141,7 @@ const CANCIONES_BASE = [
     progresion: conRasgueo('D-D-D-D-', ['Em', 'G', 'C', 'D', 'Am', 'G', 'D', 'C', 'Am', 'G']),
     consejo: 'Cinco acordes en una progresión clásica: tocala suave y dejá sonar cada acorde.',
   },
-  // Canciones de los cursos 6 a 8
+  // Canciones de los cursos 9 a 11
   {
     id: 'el-fantasma', titulo: 'El fantasma', artista: 'Árbol', bpm: 139, capo: 0,
     progresion: conRasgueo('D-------', ['G', 'D', 'Em', 'C']),

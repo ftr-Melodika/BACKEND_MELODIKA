@@ -3,11 +3,6 @@ import validadores from "../validadores.js";
 import { traducirErrorDB, traducirErrorAccesoPerfil, traducirErrorMembresiaGrupo } from "./erroresComunes.js";
 
 export function mapGrupoError(error) {
-    // 23505: ya existe un grupo con ese nombre
-    if (validadores.obtenerCodigoDb(error) === "23505") {
-        return { codigoEstado: status.CONFLICT, mensajeUsuario: "Ya existe un grupo con ese nombre. Elegí otro." };
-    }
-
     // 23503: el perfil o el grupo indicado ya no existe
     if (validadores.obtenerCodigoDb(error) === "23503") {
         return { codigoEstado: status.BAD_REQUEST, mensajeUsuario: "No se pudo completar la operación: el perfil o el grupo indicado no existe." };
@@ -30,10 +25,6 @@ export function mapGrupoError(error) {
             mensajeUsuario = "Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde.";
             codigoEstado = status.INTERNAL_SERVER_ERROR;
             break;
-        case "Ya existe un grupo con ese nombre":
-            mensajeUsuario = "Ya existe un grupo con ese nombre. Elegí otro.";
-            codigoEstado = status.CONFLICT;
-            break;
         case "Solo podés agregar a tus amigos":
             mensajeUsuario = "Solo podés agregar al grupo a personas que ya son tus amigas.";
             codigoEstado = status.BAD_REQUEST;
@@ -42,18 +33,33 @@ export function mapGrupoError(error) {
             mensajeUsuario = "No encontramos ese mensaje en este grupo.";
             codigoEstado = status.NOT_FOUND;
             break;
-        case "El grupo es privado":
-            mensajeUsuario = "Este grupo es privado: necesitás su código para entrar.";
+        case "Solo un admin del grupo puede hacer esto":
+            mensajeUsuario = "Solo un admin del grupo puede hacer esto.";
             codigoEstado = status.FORBIDDEN;
             break;
-        // Mismo mensaje si el código no existe o es de otro grupo: no revela qué códigos están en uso
-        case "Código de grupo incorrecto":
-            mensajeUsuario = "El código no es correcto. Revisalo: distingue mayúsculas y minúsculas.";
+        case "No se puede quitar a quien creó el grupo":
+            mensajeUsuario = "A quien creó el grupo no se lo puede sacar ni quitarle el admin.";
             codigoEstado = status.FORBIDDEN;
             break;
-        case "No se pudo generar el código del grupo":
-            mensajeUsuario = "No pudimos crear el grupo privado. Intentá de nuevo.";
-            codigoEstado = status.INTERNAL_SERVER_ERROR;
+        case "No podés hacer esto sobre vos":
+            mensajeUsuario = "No podés hacer esto sobre vos. Si querés irte, usá Salir del grupo.";
+            codigoEstado = status.BAD_REQUEST;
+            break;
+        case "Esa persona no es miembro del grupo":
+            mensajeUsuario = "Esa persona no está en el grupo.";
+            codigoEstado = status.NOT_FOUND;
+            break;
+        case "Solo los admins pueden enviar mensajes":
+            mensajeUsuario = "En este grupo solo los admins pueden enviar mensajes.";
+            codigoEstado = status.FORBIDDEN;
+            break;
+        case "Solo un admin puede volver a agregar a esa persona":
+            mensajeUsuario = "A esa persona la sacaron del grupo: solo un admin puede volver a agregarla.";
+            codigoEstado = status.FORBIDDEN;
+            break;
+        case "Sos el único admin del grupo":
+            mensajeUsuario = "Sos el único admin del grupo: designá otro admin antes de salir.";
+            codigoEstado = status.CONFLICT;
             break;
         default:
             mensajeUsuario = codigoEstado >= 500

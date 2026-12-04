@@ -39,6 +39,12 @@ test('perfiles: acceso denegado y nombre de usuario repetido (23505)', () => {
         { codigoEstado: 409, mensajeUsuario: 'El nombre de usuario ya está en uso.' });
 });
 
+test('perfil: nombre repetido en la cuenta (índice de la 012) -> 409 con el mensaje del nombre, no del username', () => {
+    const porIndice = mapPerfilError({ code: '23505', constraint: 'perfiles_cuenta_nombre_unico', message: 'x' });
+    assert.deepEqual(porIndice, mapPerfilError(new Error('Ya tienes un perfil con este nombre')));
+    assert.equal(porIndice.codigoEstado, 409);
+});
+
 test('ranking: reglas propias y pertenencia al grupo', () => {
     assert.equal(mapRankingError(new Error('El grupo ya tiene un ranking')).codigoEstado, 409);
     assert.equal(mapRankingError(new Error('No sos miembro de este grupo')).codigoEstado, 403);

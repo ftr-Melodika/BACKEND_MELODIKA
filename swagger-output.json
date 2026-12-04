@@ -648,31 +648,7 @@
         "tags": [
           "Grupos"
         ],
-        "summary": "Listar mis grupos, primero los de actividad más reciente",
-        "description": "",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/perfiles/{id}/grupos/buscar": {
-      "get": {
-        "tags": [
-          "Grupos"
-        ],
-        "summary": "Buscar grupos por nombre o descripción",
+        "summary": "Listar mis grupos, primero los de actividad más reciente (q filtra por nombre del grupo o de un integrante)",
         "description": "",
         "parameters": [
           {
@@ -704,7 +680,7 @@
         "tags": [
           "Grupos"
         ],
-        "summary": "Crear un grupo (opcional: miembroIds con amigos a sumar, hasta 49; esPrivado para que se entre solo con código)",
+        "summary": "Crear un grupo (opcional: miembroIds con amigos a sumar, hasta 49)",
         "description": "",
         "parameters": [
           {
@@ -763,48 +739,12 @@
             "description": ""
           }
         }
-      }
-    },
-    "/api/perfiles/{id}/grupos/unirse-con-codigo": {
-      "post": {
+      },
+      "patch": {
         "tags": [
           "Grupos"
         ],
-        "summary": "Unirse a un grupo privado solo con su código",
-        "description": "",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CodigoGrupo"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/perfiles/{id}/grupos/{grupoId}/unirse": {
-      "post": {
-        "tags": [
-          "Grupos"
-        ],
-        "summary": "Unirse a un grupo (si es privado, con su código en el cuerpo)",
+        "summary": "Editar nombre, descripción o foto del grupo (admins, o todos si el grupo lo permite)",
         "description": "",
         "parameters": [
           {
@@ -830,11 +770,11 @@
           }
         },
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CodigoGrupo"
+                "$ref": "#/components/schemas/EditarGrupo"
               }
             }
           }
@@ -884,18 +824,6 @@
                     "example": "any"
                   },
                   "token": {
-                    "example": "any"
-                  },
-                  "nombre": {
-                    "example": "any"
-                  },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
-                  "esPrivado": {
                     "example": "any"
                   }
                 }
@@ -1001,6 +929,268 @@
         }
       }
     },
+    "/api/perfiles/{id}/grupos/{grupoId}/miembros": {
+      "post": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Agregar amigos a un grupo (admins, o todos si el grupo lo permite)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgregarMiembrosGrupo"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/grupos/{grupoId}/miembros/{miembroId}": {
+      "delete": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Sacar a alguien del grupo (solo admins); solo un admin puede volver a agregarlo",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "miembroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "destinoId": {
+                    "example": "any"
+                  },
+                  "username": {
+                    "example": "any"
+                  },
+                  "token": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/grupos/{grupoId}/miembros/{miembroId}/admin": {
+      "post": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Nombrar admin a un integrante (solo admins)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "miembroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "destinoId": {
+                    "example": "any"
+                  },
+                  "username": {
+                    "example": "any"
+                  },
+                  "token": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Quitar el admin a un integrante (solo admins)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "miembroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "destinoId": {
+                    "example": "any"
+                  },
+                  "username": {
+                    "example": "any"
+                  },
+                  "token": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/grupos/{grupoId}/ajustes": {
+      "patch": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Cambiar los permisos del grupo (solo admins)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AjustesGrupo"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/perfiles/{id}/rankings": {
       "get": {
         "tags": [
@@ -1099,18 +1289,6 @@
                   },
                   "token": {
                     "example": "any"
-                  },
-                  "nombre": {
-                    "example": "any"
-                  },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
-                  "esPrivado": {
-                    "example": "any"
                   }
                 }
               }
@@ -1182,12 +1360,6 @@
                   "nombre": {
                     "example": "any"
                   },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
                   "esPrivado": {
                     "example": "any"
                   }
@@ -1240,18 +1412,6 @@
                   },
                   "token": {
                     "example": "any"
-                  },
-                  "nombre": {
-                    "example": "any"
-                  },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
-                  "esPrivado": {
-                    "example": "any"
                   }
                 }
               }
@@ -1303,18 +1463,6 @@
                     "example": "any"
                   },
                   "token": {
-                    "example": "any"
-                  },
-                  "nombre": {
-                    "example": "any"
-                  },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
-                  "esPrivado": {
                     "example": "any"
                   }
                 }
@@ -1378,12 +1526,6 @@
                     "example": "any"
                   },
                   "nombre": {
-                    "example": "any"
-                  },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
                     "example": "any"
                   },
                   "esPrivado": {
@@ -1452,12 +1594,6 @@
                   "nombre": {
                     "example": "any"
                   },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
                   "esPrivado": {
                     "example": "any"
                   }
@@ -1524,12 +1660,6 @@
                   "nombre": {
                     "example": "any"
                   },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
                   "esPrivado": {
                     "example": "any"
                   }
@@ -1583,18 +1713,6 @@
                     "example": "any"
                   },
                   "token": {
-                    "example": "any"
-                  },
-                  "nombre": {
-                    "example": "any"
-                  },
-                  "descripcion": {
-                    "example": "any"
-                  },
-                  "miembroIds": {
-                    "example": "any"
-                  },
-                  "esPrivado": {
                     "example": "any"
                   }
                 }
@@ -2340,27 +2458,62 @@
             "items": {
               "type": "string"
             }
-          },
-          "esPrivado": {
-            "type": "boolean",
-            "example": false
           }
         },
         "required": [
           "nombre"
         ]
       },
-      "CodigoGrupo": {
+      "EditarGrupo": {
         "type": "object",
         "properties": {
-          "codigo": {
+          "nombre": {
             "type": "string",
-            "example": "aB3dE9xZ"
+            "example": "Nuevo nombre del grupo"
+          },
+          "descripcion": {
+            "type": "string",
+            "example": "Nueva descripción"
+          },
+          "fotoUrl": {
+            "type": "string",
+            "example": "data:image/jpeg;base64,..."
+          }
+        }
+      },
+      "AgregarMiembrosGrupo": {
+        "type": "object",
+        "properties": {
+          "miembroIds": {
+            "type": "array",
+            "example": [
+              "uuid-de-un-amigo"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
-          "codigo"
+          "miembroIds"
         ]
+      },
+      "AjustesGrupo": {
+        "type": "object",
+        "properties": {
+          "soloAdminsEnvian": {
+            "type": "boolean",
+            "example": false
+          },
+          "todosEditan": {
+            "type": "boolean",
+            "example": false
+          },
+          "todosAgregan": {
+            "type": "boolean",
+            "example": false
+          }
+        }
       },
       "MensajeGrupo": {
         "type": "object",

@@ -11,7 +11,16 @@ const ERRORES_BD_PERFIL = {
     "22001": { codigoEstado: status.BAD_REQUEST, mensajeUsuario: "Alguno de los datos del perfil es demasiado largo." }
 };
 
+// Índice de la migración 012: salta como 23505, igual que el username repetido
+const INDICE_NOMBRE_UNICO = "perfiles_cuenta_nombre_unico";
+const NOMBRE_REPETIDO = {
+    codigoEstado: status.CONFLICT,
+    mensajeUsuario: "Ya tienes un perfil con este nombre. Elegí otro nombre para tu nuevo perfil.",
+};
+
 export function mapPerfilError(error) {
+    if (error.constraint === INDICE_NOMBRE_UNICO) return NOMBRE_REPETIDO;
+
     const errorBD = ERRORES_BD_PERFIL[validadores.obtenerCodigoDb(error)]
         ?? traducirErrorDB(error, { mensajeIdInvalido: "El ID del perfil proporcionado no tiene un formato válido." });
     if (errorBD) return errorBD;
@@ -38,9 +47,7 @@ export function mapPerfilError(error) {
             codigoEstado = status.SERVICE_UNAVAILABLE;
             break;
         case "Ya tienes un perfil con este nombre":
-            mensajeUsuario = "Ya tienes un perfil con este nombre. Elegí otro nombre para tu nuevo perfil.";
-            codigoEstado = status.CONFLICT;
-            break;
+            return NOMBRE_REPETIDO;
         case "Perfil no encontrado para racha":
             mensajeUsuario = "No se encontró el perfil para actualizar la racha.";
             codigoEstado = status.NOT_FOUND;

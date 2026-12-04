@@ -3,20 +3,17 @@ import assert from 'node:assert/strict';
 
 const url = (ruta) => new URL(`../../src/${ruta}`, import.meta.url).href;
 
-const CODIGO_REPETIDO = Symbol('CODIGO_REPETIDO');
 const grupoFalso = {};
 const amistadFalso = {};
 const perfilServiceFalso = {};
 
 mock.module(url('repositories/grupoRepository.js'), {
     defaultExport: class { constructor() { return grupoFalso; } },
-    namedExports: { CODIGO_REPETIDO },
 });
 mock.module(url('services/amistadService.js'), { defaultExport: amistadFalso });
 mock.module(url('services/perfilService.js'), { defaultExport: perfilServiceFalso });
 
 const { default: servicio } = await import(url('services/grupoService.js'));
-const { esCodigoGrupoValido } = await import(url('helpers/codigoGrupo.js'));
 
 let llamadas;
 beforeEach(() => {
@@ -31,7 +28,7 @@ const rechaza = (promesa, mensaje) => assert.rejects(promesa, (e) => { assert.eq
 
 const filaGrupo = (extra = {}) => ({
     id: 'G1', nombre: 'Grupo', descripcion: 'desc', total_miembros: 3, creador_id: 'P1',
-    es_privado: false, codigo: 'AbC12345', unido: true, ...extra,
+    unido: true, ...extra,
 });
 
 test('listarMisGrupos: da formato y arma el último mensaje solo si existe', async () => {
@@ -47,50 +44,14 @@ test('listarMisGrupos: da formato y arma el último mensaje solo si existe', asy
     assert.deepEqual(llamadas[0], ['acceso', 'auth', 'P1']);
 });
 
-test('buscarGrupos: pasa el texto al repositorio y no expone el código ni el creador', async () => {
-    grupoFalso.buscar = async (p, t) => { llamadas.push(['buscar', p, t]); return [filaGrupo({ unido: false })]; };
-    const r = await servicio.buscarGrupos('auth', 'P1', 'gru');
-    assert.deepEqual(llamadas.at(-1), ['buscar', 'P1', 'gru']);
-    assert.deepEqual(r, [{ id: 'G1', nombre: 'Grupo', descripcion: 'desc', totalMiembros: 3, esPrivado: false, unido: false }]);
-});
-
-test('crearGrupo: grupo público sin código y con detalle del grupo', async () => {
+test('crearGrupo: sin invitados y con detalle del grupo', async () => {
     grupoFalso.crear = async (...a) => { llamadas.push(['crear', ...a]); return 'G1'; };
     grupoFalso.obtenerPorId = async () => filaGrupo();
     grupoFalso.listarMiembros = async () => [{ id: 'P1' }];
     const r = await servicio.crearGrupo('auth', 'P1', 'Grupo', 'desc');
-    assert.deepEqual(llamadas.find(l => l[0] === 'crear'), ['crear', 'P1', 'Grupo', 'desc', [], null]);
+    assert.deepEqual(llamadas.find(l => l[0] === 'crear'), ['crear', 'P1', 'Grupo', 'desc', []]);
     assert.equal(r.esCreador, true);
-    assert.equal(r.codigo, 'AbC12345');
-    assert.deepEqual(r.miembros, [{ id: 'P1' }]);
-});
-
-test('crearGrupo: grupo privado genera un código válido de 8 caracteres', async () => {
-    let codigoUsado;
-    grupoFalso.crear = async (p, n, d, m, codigo) => { codigoUsado = codigo; return 'G1'; };
-    grupoFalso.obtenerPorId = async () => filaGrupo({ es_privado: true });
-    grupoFalso.listarMiembros = async () => [];
-    await servicio.crearGrupo('auth', 'P1', 'G', 'd', [], true);
-    assert.ok(esCodigoGrupoValido(codigoUsado));
-});
-
-test('crearGrupo: reintenta con otro código si el primero está repetido y se rinde tras 3 intentos', async () => {
-    const codigos = [];
-    grupoFalso.crear = async (p, n, d, m, codigo) => { codigos.push(codigo); return codigos.length < 2 ? CODIGO_REPETIDO : 'G1'; };
-    grupoFalso.obtenerPorId = async () => filaGrupo({ es_privado: true });
-    grupoFalso.listarMiembros = async () => [];
-    await servicio.crearGrupo('auth', 'P1', 'G', 'd', [], true);
-    assert.equal(codigos.length, 2);
-
-    codigos.length = 0;
-    grupoFalso.crear = async (p, n, d, m, codigo) => { codigos.push(codigo); return CODIGO_REPETIDO; };
-    await rechaza(servicio.crearGrupo('auth', 'P1', 'G', 'd', [], true), 'No se pudo generar el código del grupo');
-    assert.equal(codigos.length, 3);
-});
-
-test('crearGrupo: nombre repetido (el repositorio devuelve vacío)', async () => {
-    grupoFalso.crear = async () => null;
-    await rechaza(servicio.crearGrupo('auth', 'P1', 'G', 'd'), 'Ya existe un grupo con ese nombre');
+    assert.deepEqual(r.miembros, [{ id: 'P1', esCreador: true }]);
 });
 
 test('crearGrupo: solo se pueden agregar amigos', async () => {
@@ -109,19 +70,10 @@ test('crearGrupo: con todos amigos pasa los miembros al repositorio', async () =
     assert.deepEqual(llamadas.find(l => l[0] === 'crear')[1], ['A', 'B']);
 });
 
-test('obtenerGrupo: un no miembro no ve código ni miembros; un miembro sí', async () => {
-    grupoFalso.listarMiembros = async () => { llamadas.push(['miembros']); return [{ id: 'P1' }]; };
-    grupoFalso.obtenerPorId = async () => filaGrupo({ unido: false, creador_id: 'P9' });
-    const afuera = await servicio.obtenerGrupo('auth', 'P1', 'G1');
-    assert.equal(afuera.codigo, null);
-    assert.deepEqual(afuera.miembros, []);
-    assert.equal(afuera.esCreador, false);
-    assert.ok(!llamadas.some(l => l[0] === 'miembros'));
-
-    grupoFalso.obtenerPorId = async () => filaGrupo({ unido: true });
-    const adentro = await servicio.obtenerGrupo('auth', 'P1', 'G1');
-    assert.equal(adentro.codigo, 'AbC12345');
-    assert.equal(adentro.miembros.length, 1);
+test('obtenerGrupo: quien no es miembro no ve el grupo', async () => {
+    grupoFalso.obtenerPorId = async () => filaGrupo({ unido: false });
+    grupoFalso.listarMiembros = async () => { throw new Error('no debe pedirlos'); };
+    await rechaza(servicio.obtenerGrupo('auth', 'P1', 'G1'), 'No sos miembro de este grupo');
 });
 
 test('obtenerGrupo: grupo inexistente', async () => {
@@ -129,49 +81,40 @@ test('obtenerGrupo: grupo inexistente', async () => {
     await rechaza(servicio.obtenerGrupo('auth', 'P1', 'G1'), 'Grupo no encontrado');
 });
 
-const prepararUnirse = (fila) => {
-    grupoFalso.obtenerPorId = async () => fila;
-    grupoFalso.agregarMiembro = async (g, p) => { llamadas.push(['agregar', g, p]); };
-    grupoFalso.listarMiembros = async () => [];
-};
-
-test('unirse: grupo público entra sin código', async () => {
-    prepararUnirse(filaGrupo({ unido: false }));
-    const r = await servicio.unirse('auth', 'P1', 'G1');
-    assert.equal(r.unido, true);
-    assert.equal(r.grupoId, 'G1');
-    assert.deepEqual(llamadas.find(l => l[0] === 'agregar'), ['agregar', 'G1', 'P1']);
+test('obtenerGrupo: dice si soy admin y quién creó el grupo', async () => {
+    grupoFalso.obtenerPorId = async () => filaGrupo({ creador_id: 'P2' });
+    grupoFalso.listarMiembros = async () => [{ id: 'P1', rol: 'admin' }, { id: 'P2', rol: 'miembro' }];
+    const r = await servicio.obtenerGrupo('auth', 'P1', 'G1');
+    assert.equal(r.esAdmin, true);
+    assert.deepEqual(r.miembros.map(m => m.esCreador), [false, true]);
 });
 
-test('unirse: grupo privado exige código exacto (distingue mayúsculas)', async () => {
-    prepararUnirse(filaGrupo({ unido: false, es_privado: true }));
-    await rechaza(servicio.unirse('auth', 'P1', 'G1'), 'El grupo es privado');
-    await rechaza(servicio.unirse('auth', 'P1', 'G1', 'abc12345'), 'Código de grupo incorrecto');
-    assert.ok(!llamadas.some(l => l[0] === 'agregar'));
-    const r = await servicio.unirse('auth', 'P1', 'G1', 'AbC12345');
-    assert.equal(r.unido, true);
+test('enviarMensaje: si solo envían los admins, un miembro común no puede', async () => {
+    grupoFalso.obtenerPorId = async () => filaGrupo({ solo_admins_envian: true, mi_rol: 'miembro' });
+    grupoFalso.crearMensaje = async () => { throw new Error('no debe crear'); };
+    await rechaza(servicio.enviarMensaje('auth', 'P1', 'G1', 'hola'), 'Solo los admins pueden enviar mensajes');
+
+    grupoFalso.obtenerPorId = async () => filaGrupo({ solo_admins_envian: true, mi_rol: 'admin' });
+    grupoFalso.crearMensaje = async () => ({ id: 'M1', contenido: 'hola', remitente_id: 'P1' });
+    assert.equal((await servicio.enviarMensaje('auth', 'P1', 'G1', 'hola')).contenido, 'hola');
 });
 
-test('unirse: un miembro de grupo privado no necesita código', async () => {
-    prepararUnirse(filaGrupo({ unido: true, es_privado: true }));
-    const r = await servicio.unirse('auth', 'P1', 'G1');
-    assert.equal(r.unido, true);
+test('obtenerGrupo: permisos resueltos para un miembro común', async () => {
+    grupoFalso.obtenerPorId = async () => filaGrupo({ solo_admins_envian: true, todos_agregan: true });
+    grupoFalso.listarMiembros = async () => [{ id: 'P1', rol: 'miembro' }];
+    const r = await servicio.obtenerGrupo('auth', 'P1', 'G1');
+    assert.deepEqual([r.puedeEnviar, r.puedeEditar, r.puedeAgregar], [false, false, true]);
 });
 
-test('unirseConCodigo: código válido y código inexistente', async () => {
-    grupoFalso.obtenerIdPorCodigo = async (c) => (c === 'AbC12345' ? 'G1' : null);
-    grupoFalso.agregarMiembro = async (g, p) => { llamadas.push(['agregar', g, p]); };
+test('salir: el único admin no puede irse', async () => {
     grupoFalso.obtenerPorId = async () => filaGrupo();
-    grupoFalso.listarMiembros = async () => [];
-    const r = await servicio.unirseConCodigo('auth', 'P1', 'AbC12345');
-    assert.equal(r.grupoId, 'G1');
-    assert.deepEqual(llamadas.find(l => l[0] === 'agregar'), ['agregar', 'G1', 'P1']);
-    await rechaza(servicio.unirseConCodigo('auth', 'P1', 'xxxxxxxx'), 'Código de grupo incorrecto');
+    grupoFalso.quitarMiembro = async () => ({ unicoAdmin: true });
+    await rechaza(servicio.salir('auth', 'P1', 'G1'), 'Sos el único admin del grupo');
 });
 
 test('salir: quita al miembro; grupo inexistente falla', async () => {
     grupoFalso.obtenerPorId = async () => filaGrupo();
-    grupoFalso.quitarMiembro = async (g, p) => { llamadas.push(['quitar', g, p]); };
+    grupoFalso.quitarMiembro = async (g, p) => { llamadas.push(['quitar', g, p]); return { unicoAdmin: false }; };
     assert.deepEqual(await servicio.salir('auth', 'P1', 'G1'), { grupoId: 'G1', unido: false });
     assert.deepEqual(llamadas.at(-1), ['quitar', 'G1', 'P1']);
     grupoFalso.obtenerPorId = async () => null;

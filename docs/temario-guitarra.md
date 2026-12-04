@@ -1,5 +1,8 @@
 # Temario de guitarra — Melodika
 
+> **Documento viejo, no usar.** El temario vigente y las reglas para escribir lecciones están en
+> [`temario-definitivo.md`](temario-definitivo.md). Este queda solo como referencia histórica.
+
 Documento de diseño del temario. El contenido real (textos, ejercicios) vive en
 [`src/database/seeds/cursosGuitarra.js`](../src/database/seeds/cursosGuitarra.js) y se carga con
 `npm run seed:cursos`. Este archivo explica **por qué** el temario está armado así y fija las reglas

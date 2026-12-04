@@ -2,7 +2,7 @@ import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as h from '../_ayudas/appControlador.js';
 
-const servicio = h.servicioFalso(['listarMisGrupos', 'buscarGrupos', 'crearGrupo', 'obtenerGrupo', 'unirseConCodigo', 'unirse', 'salir', 'listarMensajes', 'enviarMensaje']);
+const servicio = h.servicioFalso(['listarMisGrupos', 'crearGrupo', 'obtenerGrupo', 'salir', 'listarMensajes', 'enviarMensaje']);
 h.mockearModulo(mock, 'services/grupoService.js', { defaultExport: servicio });
 h.mockearSupabase(mock);
 const router = (await import(h.rutaSrc('controllers/grupoController.js'))).default;
@@ -22,39 +22,28 @@ test('GET grupos/mios: no se confunde con :grupoId', async () => {
     const r = await app.pedir('GET', `${base}/mios`);
     assert.equal(r.status, 200);
     assert.deepEqual(r.json, { success: true, message: 'Grupos obtenidos correctamente.', data: [{ id: G }] });
-    assert.deepEqual(llamada('listarMisGrupos'), [h.USUARIO.id, P]);
+    assert.deepEqual(llamada('listarMisGrupos'), [h.USUARIO.id, P, '']);
 });
 
-test('GET grupos/buscar?q=: el texto se recorta y llega al service', async () => {
-    responder('buscarGrupos', []);
-    const r = await app.pedir('GET', `${base}/buscar?q=%20rock%20`);
-    assert.equal(r.status, 200);
-    assert.equal(r.json.message, 'Búsqueda realizada correctamente.');
-    assert.deepEqual(llamada('buscarGrupos'), [h.USUARIO.id, P, 'rock']);
-});
-
-test('GET grupos/buscar sin q -> texto vacío', async () => {
-    await app.pedir('GET', `${base}/buscar`);
-    assert.equal(llamada('buscarGrupos')[2], '');
-});
-
-test('GET grupos/buscar con q demasiado largo -> 400', async () => {
-    const r = await app.pedir('GET', `${base}/buscar?q=${'a'.repeat(101)}`);
+test('GET grupos/mios?q=: el texto se recorta y llega al service; demasiado largo -> 400', async () => {
+    await app.pedir('GET', `${base}/mios?q=%20rock%20`);
+    assert.deepEqual(llamada('listarMisGrupos'), [h.USUARIO.id, P, 'rock']);
+    const r = await app.pedir('GET', `${base}/mios?q=${'a'.repeat(101)}`);
     assert.equal(r.status, 400);
     assert.equal(r.json.message, 'El texto de búsqueda no es válido.');
 });
 
 test('POST grupos: crea (201) con los datos normalizados por el validador', async () => {
     responder('crearGrupo', { id: G });
-    const r = await app.pedir('POST', base, { body: { nombre: '  Los Rockeros ', descripcion: '  hola ', miembroIds: [h.OTRO_ID.toUpperCase()], esPrivado: true } });
+    const r = await app.pedir('POST', base, { body: { nombre: '  Los Rockeros ', descripcion: '  hola ', miembroIds: [h.OTRO_ID.toUpperCase()] } });
     assert.equal(r.status, 201);
     assert.deepEqual(r.json, { success: true, message: 'Grupo creado.', data: { id: G } });
-    assert.deepEqual(llamada('crearGrupo'), [h.USUARIO.id, P, 'Los Rockeros', 'hola', [h.OTRO_ID], true]);
+    assert.deepEqual(llamada('crearGrupo'), [h.USUARIO.id, P, 'Los Rockeros', 'hola', [h.OTRO_ID]]);
 });
 
-test('POST grupos: mínimos -> descripcion null, miembroIds [] y esPrivado false', async () => {
+test('POST grupos: mínimos -> descripcion null, miembroIds []', async () => {
     await app.pedir('POST', base, { body: { nombre: 'Grupo' } });
-    assert.deepEqual(llamada('crearGrupo'), [h.USUARIO.id, P, 'Grupo', null, [], false]);
+    assert.deepEqual(llamada('crearGrupo'), [h.USUARIO.id, P, 'Grupo', null, []]);
 });
 
 test('POST grupos: datos inválidos -> 400 sin llamar al service', async () => {
@@ -62,7 +51,6 @@ test('POST grupos: datos inválidos -> 400 sin llamar al service', async () => {
     const casos = [
         [{}, 'El nombre del grupo es obligatorio.'],
         [{ nombre: 'ab' }, 'El nombre del grupo debe tener entre 3 y 50 caracteres.'],
-        [{ nombre: 'Grupo', esPrivado: 'si' }, 'esPrivado debe ser verdadero o falso.'],
         [{ nombre: 'Grupo', descripcion: 'x'.repeat(201) }, 'La descripción puede tener hasta 200 caracteres.'],
         [{ nombre: 'Grupo', miembroIds: 'x' }, 'miembroIds debe ser una lista de IDs de perfil.'],
         [{ nombre: 'Grupo', miembroIds: ['no-uuid'] }, 'Alguno de los integrantes elegidos no tiene un ID válido.'],
@@ -75,13 +63,6 @@ test('POST grupos: datos inválidos -> 400 sin llamar al service', async () => {
         assert.equal(r.json.message, mensaje);
     }
     assert.equal(servicio.crearGrupo.mock.callCount(), antes);
-});
-
-test('POST grupos: nombre repetido (23505) -> 409 por mapGrupoError', async () => {
-    fallar('crearGrupo', Object.assign(new Error('dup'), { code: '23505' }));
-    const r = await app.pedir('POST', base, { body: { nombre: 'Grupo' } });
-    assert.equal(r.status, 409);
-    assert.equal(r.json.message, 'Ya existe un grupo con ese nombre. Elegí otro.');
 });
 
 test('POST grupos: "Solo podés agregar a tus amigos" -> 400', async () => {
@@ -106,44 +87,6 @@ test('GET grupos/:grupoId: ID inválido -> 400; grupo inexistente -> 404', async
     r = await app.pedir('GET', `${base}/${G}`);
     assert.equal(r.status, 404);
     assert.equal(r.json.message, 'No encontramos ese grupo.');
-});
-
-test('POST grupos/unirse-con-codigo: código válido llega al service', async () => {
-    responder('unirseConCodigo', { id: G });
-    const r = await app.pedir('POST', `${base}/unirse-con-codigo`, { body: { codigo: 'AbC12345' } });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.message, 'Te uniste al grupo.');
-    assert.deepEqual(llamada('unirseConCodigo'), [h.USUARIO.id, P, 'AbC12345']);
-});
-
-test('POST grupos/unirse-con-codigo: código faltante o mal formado -> 400', async () => {
-    for (const body of [{}, { codigo: 'corto' }, { codigo: 'ABC 1234' }, { codigo: 12345678 }]) {
-        const r = await app.pedir('POST', `${base}/unirse-con-codigo`, { body });
-        assert.equal(r.status, 400);
-        assert.equal(r.json.message, 'El código tiene 8 letras o números, sin espacios.');
-    }
-});
-
-test('POST grupos/unirse-con-codigo: código incorrecto -> 403', async () => {
-    fallar('unirseConCodigo', new Error('Código de grupo incorrecto'));
-    const r = await app.pedir('POST', `${base}/unirse-con-codigo`, { body: { codigo: 'AbC12345' } });
-    assert.equal(r.status, 403);
-});
-
-test('POST grupos/:grupoId/unirse: sin código -> null; con código lo pasa', async () => {
-    let r = await app.pedir('POST', `${base}/${G}/unirse`);
-    assert.equal(r.status, 200);
-    assert.deepEqual(llamada('unirse'), [h.USUARIO.id, P, G, null]);
-    r = await app.pedir('POST', `${base}/${G}/unirse`, { body: { codigo: 'AbC12345' } });
-    assert.deepEqual(llamada('unirse').at(-1), 'AbC12345');
-});
-
-test('POST grupos/:grupoId/unirse: código mal formado -> 400; grupo privado sin código -> 403', async () => {
-    let r = await app.pedir('POST', `${base}/${G}/unirse`, { body: { codigo: 'x' } });
-    assert.equal(r.status, 400);
-    fallar('unirse', new Error('El grupo es privado'));
-    r = await app.pedir('POST', `${base}/${G}/unirse`);
-    assert.equal(r.status, 403);
 });
 
 test('DELETE grupos/:grupoId/salir', async () => {
@@ -218,8 +161,8 @@ test('ID de perfil inválido -> 400 y sin token -> 401 en todas las rutas', asyn
     let r = await app.pedir('GET', '/api/perfiles/nada/grupos/mios');
     assert.equal(r.status, 400);
     const rutas = [
-        ['GET', '/mios'], ['GET', '/buscar'], ['POST', ''], ['GET', `/${G}`], ['POST', '/unirse-con-codigo'],
-        ['POST', `/${G}/unirse`], ['DELETE', `/${G}/salir`], ['GET', `/${G}/mensajes`], ['POST', `/${G}/mensajes`],
+        ['GET', '/mios'], ['POST', ''], ['GET', `/${G}`],
+        ['DELETE', `/${G}/salir`], ['GET', `/${G}/mensajes`], ['POST', `/${G}/mensajes`],
     ];
     for (const [m, ruta] of rutas) {
         r = await app.pedir(m, base + ruta, { token: null });

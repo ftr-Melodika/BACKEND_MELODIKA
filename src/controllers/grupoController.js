@@ -1,28 +1,32 @@
 import status from "http-status-codes";
 import { Router } from "express";
 import grupoService from "../services/grupoService.js";
+import grupoAdminService from "../services/grupoAdminService.js";
 import verificarToken from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
 import { validarIdPerfil } from "../middlewares/validadores/validarDatosPerfil.js";
 import {
     validarGrupoId,
+    validarMiembroId,
+    validarDatosEditarGrupo,
+    validarDatosAgregarMiembros,
+    validarAjustesGrupo,
     validarDatosCrearGrupo,
     validarBusquedaGrupos,
     validarConsultaMensajes,
     validarDatosMensajeGrupo,
-    validarCodigoOpcional,
-    validarCodigoObligatorio,
 } from "../middlewares/validadores/validarDatosGrupo.js";
 
 const router = Router();
 
-// /mios y /buscar van antes que /:grupoId para que no se tomen como un ID
-router.get("/:id/grupos/mios", verificarToken, validarIdPerfil, catchAsync(async (req, res) => {
+// /mios va antes que /:grupoId para que no se tome como un ID
+router.get("/:id/grupos/mios", verificarToken, validarIdPerfil, validarBusquedaGrupos, catchAsync(async (req, res) => {
 
     /* #swagger.tags = ['Grupos']
-       #swagger.summary = 'Listar mis grupos, primero los de actividad más reciente' */
+       #swagger.summary = 'Listar mis grupos, primero los de actividad más reciente (q filtra por nombre del grupo o de un integrante)'
+       #swagger.parameters['q'] = { in: 'query', description: 'Texto a buscar', schema: { type: 'string' } } */
 
-    const datos = await grupoService.listarMisGrupos(req.user.id, req.params.id);
+    const datos = await grupoService.listarMisGrupos(req.user.id, req.params.id, res.locals.textoBusqueda);
 
     return res.status(status.OK).json({
         success: true,
@@ -31,32 +35,17 @@ router.get("/:id/grupos/mios", verificarToken, validarIdPerfil, catchAsync(async
     });
 }));
 
-router.get("/:id/grupos/buscar", verificarToken, validarIdPerfil, validarBusquedaGrupos, catchAsync(async (req, res) => {
-
-    /* #swagger.tags = ['Grupos']
-       #swagger.summary = 'Buscar grupos por nombre o descripción'
-       #swagger.parameters['q'] = { in: 'query', description: 'Texto a buscar', schema: { type: 'string' } } */
-
-    const datos = await grupoService.buscarGrupos(req.user.id, req.params.id, res.locals.textoBusqueda);
-
-    return res.status(status.OK).json({
-        success: true,
-        message: "Búsqueda realizada correctamente.",
-        data: datos
-    });
-}));
-
 router.post("/:id/grupos", verificarToken, validarIdPerfil, validarDatosCrearGrupo, catchAsync(async (req, res) => {
 
     /* #swagger.tags = ['Grupos']
-       #swagger.summary = 'Crear un grupo (opcional: miembroIds con amigos a sumar, hasta 49; esPrivado para que se entre solo con código)'
+       #swagger.summary = 'Crear un grupo (opcional: miembroIds con amigos a sumar, hasta 49)'
        #swagger.requestBody = {
            required: true,
            content: { "application/json": { schema: { $ref: "#/components/schemas/CrearGrupo" } } }
        } */
 
-    const { nombre, descripcion, miembroIds, esPrivado } = req.body;
-    const datos = await grupoService.crearGrupo(req.user.id, req.params.id, nombre, descripcion, miembroIds, esPrivado);
+    const { nombre, descripcion, miembroIds } = req.body;
+    const datos = await grupoService.crearGrupo(req.user.id, req.params.id, nombre, descripcion, miembroIds);
 
     return res.status(status.CREATED).json({
         success: true,
@@ -75,43 +64,6 @@ router.get("/:id/grupos/:grupoId", verificarToken, validarIdPerfil, validarGrupo
     return res.status(status.OK).json({
         success: true,
         message: "Grupo obtenido correctamente.",
-        data: datos
-    });
-}));
-
-// Va antes que /:grupoId/unirse para que "unirse-con-codigo" no se tome como un ID
-router.post("/:id/grupos/unirse-con-codigo", verificarToken, validarIdPerfil, validarCodigoObligatorio, catchAsync(async (req, res) => {
-
-    /* #swagger.tags = ['Grupos']
-       #swagger.summary = 'Unirse a un grupo privado solo con su código'
-       #swagger.requestBody = {
-           required: true,
-           content: { "application/json": { schema: { $ref: "#/components/schemas/CodigoGrupo" } } }
-       } */
-
-    const datos = await grupoService.unirseConCodigo(req.user.id, req.params.id, res.locals.codigo);
-
-    return res.status(status.OK).json({
-        success: true,
-        message: "Te uniste al grupo.",
-        data: datos
-    });
-}));
-
-router.post("/:id/grupos/:grupoId/unirse", verificarToken, validarIdPerfil, validarGrupoId, validarCodigoOpcional, catchAsync(async (req, res) => {
-
-    /* #swagger.tags = ['Grupos']
-       #swagger.summary = 'Unirse a un grupo (si es privado, con su código en el cuerpo)'
-       #swagger.requestBody = {
-           required: false,
-           content: { "application/json": { schema: { $ref: "#/components/schemas/CodigoGrupo" } } }
-       } */
-
-    const datos = await grupoService.unirse(req.user.id, req.params.id, req.params.grupoId, res.locals.codigo);
-
-    return res.status(status.OK).json({
-        success: true,
-        message: "Te uniste al grupo.",
         data: datos
     });
 }));
@@ -161,6 +113,102 @@ router.post("/:id/grupos/:grupoId/mensajes", verificarToken, validarIdPerfil, va
     return res.status(status.CREATED).json({
         success: true,
         message: "Mensaje enviado.",
+        data: datos
+    });
+}));
+
+router.patch("/:id/grupos/:grupoId", verificarToken, validarIdPerfil, validarGrupoId, validarDatosEditarGrupo, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Grupos']
+       #swagger.summary = 'Editar nombre, descripción o foto del grupo (admins, o todos si el grupo lo permite)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { $ref: "#/components/schemas/EditarGrupo" } } }
+       } */
+
+    const datos = await grupoAdminService.editarGrupo(req.user.id, req.params.id, req.params.grupoId, req.body);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Grupo actualizado.",
+        data: datos
+    });
+}));
+
+router.post("/:id/grupos/:grupoId/miembros", verificarToken, validarIdPerfil, validarGrupoId, validarDatosAgregarMiembros, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Grupos']
+       #swagger.summary = 'Agregar amigos a un grupo (admins, o todos si el grupo lo permite)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { $ref: "#/components/schemas/AgregarMiembrosGrupo" } } }
+       } */
+
+    const datos = await grupoAdminService.agregarMiembros(req.user.id, req.params.id, req.params.grupoId, req.body.miembroIds);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Integrantes agregados.",
+        data: datos
+    });
+}));
+
+router.delete("/:id/grupos/:grupoId/miembros/:miembroId", verificarToken, validarIdPerfil, validarGrupoId, validarMiembroId, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Grupos']
+       #swagger.summary = 'Sacar a alguien del grupo (solo admins); solo un admin puede volver a agregarlo' */
+
+    const datos = await grupoAdminService.sacarMiembro(req.user.id, req.params.id, req.params.grupoId, req.params.miembroId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Integrante eliminado del grupo.",
+        data: datos
+    });
+}));
+
+router.post("/:id/grupos/:grupoId/miembros/:miembroId/admin", verificarToken, validarIdPerfil, validarGrupoId, validarMiembroId, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Grupos']
+       #swagger.summary = 'Nombrar admin a un integrante (solo admins)' */
+
+    const datos = await grupoAdminService.hacerAdmin(req.user.id, req.params.id, req.params.grupoId, req.params.miembroId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Ahora es admin.",
+        data: datos
+    });
+}));
+
+router.delete("/:id/grupos/:grupoId/miembros/:miembroId/admin", verificarToken, validarIdPerfil, validarGrupoId, validarMiembroId, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Grupos']
+       #swagger.summary = 'Quitar el admin a un integrante (solo admins)' */
+
+    const datos = await grupoAdminService.quitarAdmin(req.user.id, req.params.id, req.params.grupoId, req.params.miembroId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Ya no es admin.",
+        data: datos
+    });
+}));
+
+router.patch("/:id/grupos/:grupoId/ajustes", verificarToken, validarIdPerfil, validarGrupoId, validarAjustesGrupo, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Grupos']
+       #swagger.summary = 'Cambiar los permisos del grupo (solo admins)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { $ref: "#/components/schemas/AjustesGrupo" } } }
+       } */
+
+    const datos = await grupoAdminService.cambiarPermisos(req.user.id, req.params.id, req.params.grupoId, req.body);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Ajustes actualizados.",
         data: datos
     });
 }));

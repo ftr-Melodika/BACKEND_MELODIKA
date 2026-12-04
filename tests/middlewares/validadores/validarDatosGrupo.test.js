@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    validarGrupoId, validarDatosCrearGrupo, validarBusquedaGrupos, validarConsultaMensajes,
-    validarDatosMensajeGrupo, validarCodigoOpcional, validarCodigoObligatorio,
+    validarGrupoId, validarDatosCrearGrupo, validarConsultaMensajes, validarDatosMensajeGrupo,
 } from '../../../src/middlewares/validadores/validarDatosGrupo.js';
 
 const U1 = '11111111-1111-4111-8111-111111111111';
@@ -25,19 +24,19 @@ test('validarGrupoId: UUID pasa, otra cosa -> 400', () => {
     assert.deepEqual(ejecutar(validarGrupoId, { params: {} }).resultado, rechazo('El formato del ID del grupo no es válido.'));
 });
 
-test('crear grupo: normaliza nombre, descripción, miembros y esPrivado', () => {
+test('crear grupo: normaliza nombre, descripción y miembros', () => {
     const { resultado, req } = ejecutar(validarDatosCrearGrupo, {
-        params: { id: U1 }, body: { nombre: '  Rock  ', descripcion: '  desc  ', miembroIds: [U2.toUpperCase(), U3], esPrivado: true },
+        params: { id: U1 }, body: { nombre: '  Rock  ', descripcion: '  desc  ', miembroIds: [U2.toUpperCase(), U3] },
     });
     assert.equal(resultado, 'next');
-    assert.deepEqual(req.body, { nombre: 'Rock', descripcion: 'desc', miembroIds: [U2, U3], esPrivado: true });
+    assert.deepEqual(req.body, { nombre: 'Rock', descripcion: 'desc', miembroIds: [U2, U3] });
 });
 
 test('crear grupo: opcionales ausentes, null o vacíos', () => {
     let { req } = ejecutar(validarDatosCrearGrupo, { params: { id: U1 }, body: { nombre: 'Grupo' } });
-    assert.deepEqual(req.body, { nombre: 'Grupo', descripcion: null, miembroIds: [], esPrivado: false });
-    ({ req } = ejecutar(validarDatosCrearGrupo, { params: { id: U1 }, body: { nombre: 'Grupo', descripcion: '   ', miembroIds: null, esPrivado: null } }));
-    assert.deepEqual(req.body, { nombre: 'Grupo', descripcion: null, miembroIds: [], esPrivado: false });
+    assert.deepEqual(req.body, { nombre: 'Grupo', descripcion: null, miembroIds: [] });
+    ({ req } = ejecutar(validarDatosCrearGrupo, { params: { id: U1 }, body: { nombre: 'Grupo', descripcion: '   ', miembroIds: null } }));
+    assert.deepEqual(req.body, { nombre: 'Grupo', descripcion: null, miembroIds: [] });
 });
 
 test('crear grupo: body ausente -> "nombre obligatorio"', () => {
@@ -62,11 +61,6 @@ test('crear grupo: descripción inválida o larga -> 400', () => {
     assert.equal(ej('x'.repeat(200)), 'next');
 });
 
-test('crear grupo: esPrivado no booleano -> 400', () => {
-    const r = ejecutar(validarDatosCrearGrupo, { params: { id: U1 }, body: { nombre: 'Grupo', esPrivado: 'true' } }).resultado;
-    assert.equal(r.message, 'esPrivado debe ser verdadero o falso.');
-});
-
 test('crear grupo: reglas de miembroIds (tipo, máximo 49, UUID, repetidos, creador)', () => {
     const ej = (miembroIds) => ejecutar(validarDatosCrearGrupo, { params: { id: U1 }, body: { nombre: 'Grupo', miembroIds } }).resultado;
     assert.equal(ej('x').message, 'miembroIds debe ser una lista de IDs de perfil.');
@@ -81,45 +75,6 @@ test('crear grupo: reglas de miembroIds (tipo, máximo 49, UUID, repetidos, crea
 test('crear grupo: 49 invitados distintos es el máximo permitido', () => {
     const ids = Array.from({ length: 49 }, (_, i) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`);
     assert.equal(ejecutar(validarDatosCrearGrupo, { params: { id: U1 }, body: { nombre: 'Grupo', miembroIds: ids } }).resultado, 'next');
-});
-
-test('código opcional: ausente, null o vacío -> res.locals.codigo = null', () => {
-    for (const body of [undefined, {}, { codigo: null }, { codigo: '' }]) {
-        const { resultado, res } = ejecutar(validarCodigoOpcional, { body });
-        assert.equal(resultado, 'next');
-        assert.equal(res.locals.codigo, null);
-    }
-});
-
-test('código opcional: válido se guarda; mal formado -> 400', () => {
-    let { res, resultado } = ejecutar(validarCodigoOpcional, { body: { codigo: 'AbC12345' } });
-    assert.equal(resultado, 'next');
-    assert.equal(res.locals.codigo, 'AbC12345');
-    for (const codigo of ['abc', 'AbC1234!', 'AbC123456', 12345678]) {
-        ({ resultado } = ejecutar(validarCodigoOpcional, { body: { codigo } }));
-        assert.deepEqual(resultado, rechazo('El código tiene 8 letras o números, sin espacios.'));
-    }
-});
-
-test('código obligatorio: ausente o vacío -> 400; válido se guarda', () => {
-    for (const body of [undefined, {}, { codigo: '' }, { codigo: null }]) {
-        assert.equal(ejecutar(validarCodigoObligatorio, { body }).resultado.codigo, 400);
-    }
-    const { res, resultado } = ejecutar(validarCodigoObligatorio, { body: { codigo: 'Zz9Zz9Zz' } });
-    assert.equal(resultado, 'next');
-    assert.equal(res.locals.codigo, 'Zz9Zz9Zz');
-});
-
-test('búsqueda: recorta el texto; sin q -> cadena vacía', () => {
-    assert.equal(ejecutar(validarBusquedaGrupos, { query: { q: '  rock ' } }).res.locals.textoBusqueda, 'rock');
-    assert.equal(ejecutar(validarBusquedaGrupos, { query: {} }).res.locals.textoBusqueda, '');
-});
-
-test('búsqueda: q largo, con NUL o repetido (array) -> 400', () => {
-    for (const q of ['a'.repeat(101), 'a\u0000', ['a', 'b']]) {
-        assert.deepEqual(ejecutar(validarBusquedaGrupos, { query: { q } }).resultado, rechazo('El texto de búsqueda no es válido.'));
-    }
-    assert.equal(ejecutar(validarBusquedaGrupos, { query: { q: 'a'.repeat(100) } }).resultado, 'next');
 });
 
 test('mensajes (consulta): valores por defecto', () => {

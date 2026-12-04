@@ -1,6 +1,6 @@
 # Reglas para Claude en BACKEND_MELODIKA
 
-Backend Node.js (ESM) + Express 5 + Supabase/Postgres de Melodika, una app para aprender guitarra. Esta API la consume la app de FRONTEND_MELODIKA (Expo), así que el "contrato" (rutas, campos, formato de respuesta) debe mantenerse estable. El diseño del temario y las reglas para escribir lecciones están en `docs/temario-guitarra.md`: leerlo antes de tocar cursos o lecciones.
+Backend Node.js (ESM) + Express 5 + Supabase/Postgres de Melodika, una app para aprender guitarra. Esta API la consume la app de FRONTEND_MELODIKA (Expo), así que el "contrato" (rutas, campos, formato de respuesta) debe mantenerse estable. El diseño del temario y las reglas para escribir lecciones están en `docs/temario-definitivo.md`: leerlo antes de tocar cursos o lecciones.
 
 ## 1. Cómo comunicarte (prioridad máxima)
 Quien lee puede no saber programar. Al terminar cada edición, responder SIEMPRE en dos bloques, en este orden:
@@ -77,14 +77,14 @@ Se usa Supabase Auth (`signInWithPassword`, `supabase.auth.getUser(token)`). El 
 Validar toda entrada, consultas parametrizadas, secretos solo en `.env`, no loguear datos sensibles, comprobar que cada usuario solo accede a lo suyo.
 
 ## 10. Base de datos: migraciones y seeds
-- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `011_rankings_privacidad.sql`).
+- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `017_limpiar_grupos_publicos.sql`).
 - Nunca editar una migración ya aplicada: si hay que corregir algo, crear una nueva.
 - Se aplica una por vez y en una transacción: `npm run migrar -- 011_descripcion.sql`. No hay registro de cuáles se aplicaron, así que avisar en la respuesta qué migración hay que correr.
 - Preferir cambios que no rompan datos existentes (`ADD COLUMN ... DEFAULT`, `IF NOT EXISTS`). Si una migración borra o transforma datos de usuarios, preguntar antes.
 - El contenido de cursos y canciones vive en `src/database/seeds/` y se carga con `npm run seed:cursos` y `npm run seed:canciones`.
 
 ## 11. Cómo probar
-No hay tests automáticos todavía. Probar cada ruta con Swagger en `http://localhost:3000/api-docs` (con un token de `/api/cuentas/login`), incluido el caso de error, y contar en la respuesta qué se probó.
+Hay tests automáticos en `tests/`: correrlos con `npm test` después de cada cambio y, si cambia el comportamiento, actualizarlos. Además, probar cada ruta con Swagger en `http://localhost:3000/api-docs` (con un token de `/api/cuentas/login`), incluido el caso de error, y contar en la respuesta qué se probó.
 
 ## 12. Tareas largas: dividir en subagentes
 Si una tarea es larga o pesada (toca muchos archivos, tiene partes independientes o exige revisar mucho código), dividirla y delegar las partes en subagentes con la herramienta Agent (o Task). Si es corta o se resuelve en pocos archivos, hacerla directamente: un subagente arranca de cero y tarda más.
@@ -93,7 +93,7 @@ Si una tarea es larga o pesada (toca muchos archivos, tiene partes independiente
 - Un módulo o endpoint nuevo completo: migración, repository, service, controller, validador, mapper de errores y Swagger.
 - Cambios que se repiten en varios módulos (por ejemplo, el mismo ajuste en todos los controllers o mappers).
 - Revisiones o búsquedas grandes: un subagente por capa (`controllers`, `services`, `repositories`) o por módulo.
-- Escribir mucho contenido nuevo (varios cursos o canciones): cada subagente redacta un curso siguiendo `docs/temario-guitarra.md` y lo devuelve como texto, y el agente principal es el único que lo pega en `cursosGuitarra.js` (es un solo archivo).
+- Escribir mucho contenido nuevo (varios cursos o canciones): cada subagente redacta un curso siguiendo `docs/temario-definitivo.md` y lo devuelve como texto, y el agente principal es el único que lo pega en `cursosGuitarra.js` (es un solo archivo).
 
 **Cómo dividir**
 - Antes de lanzar nada, armar un plan corto con las partes y quién hace cada una, y contarlo en lenguaje simple.
@@ -114,4 +114,4 @@ El agente principal es el responsable del resultado: revisa lo que hizo cada sub
 - Ante ambigüedad, preguntar.
 
 ## 14. Comandos
-`npm start` · `npm run migrar -- NNN_archivo.sql` · `npm run seed:cursos` · `npm run seed:canciones` · `npm run swagger`
+`npm start` · `npm test` · `npm run migrar -- NNN_archivo.sql` · `npm run seed:cursos` · `npm run seed:canciones` · `npm run swagger`

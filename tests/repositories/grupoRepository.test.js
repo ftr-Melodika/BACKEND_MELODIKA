@@ -8,7 +8,7 @@ let liberados = 0;
 const conectarOriginal = pool.connect;
 pool.connect = async () => { const c = await conectarOriginal(); c.release = () => { liberados++; }; return c; };
 
-const { default: GrupoRepository, CODIGO_REPETIDO } = await import('../../src/repositories/grupoRepository.js');
+const { default: GrupoRepository } = await import('../../src/repositories/grupoRepository.js');
 const { MENSAJES_ERROR_DB } = await import('../../src/helpers/manejoErrores/mensajesErrorDB.js');
 
 const repo = new GrupoRepository();
@@ -19,11 +19,16 @@ const MSG = MENSAJES_ERROR_DB.GESTIONAR_GRUPOS;
 beforeEach(() => { pool.reiniciar(); liberados = 0; });
 
 describe('GrupoRepository.listarDePerfil', () => {
-    test('devuelve las filas con $1 = perfil', async () => {
+    test('devuelve las filas con $1 = perfil y sin filtro', async () => {
         const rows = [{ id: 'g1', nombre: 'G', total_miembros: 2 }];
         pool.responder(/FROM chat_participantes yo/, { rows });
         assert.deepEqual(await repo.listarDePerfil('p1'), rows);
-        assert.deepEqual(pool.llamadas[0].params, ['p1']);
+        assert.deepEqual(pool.llamadas[0].params, ['p1', null]);
+    });
+    test('con texto manda el patrón como parámetro, con los comodines escapados', async () => {
+        await repo.listarDePerfil('p1', '50%_a');
+        assert.deepEqual(pool.llamadas[0].params, ['p1', '%50\\%\\_a%']);
+        assert.doesNotMatch(pool.llamadas[0].sql, /50/);
     });
     test('el total de miembros ignora perfiles dados de baja', async () => {
         await repo.listarDePerfil('p1');
@@ -35,47 +40,17 @@ describe('GrupoRepository.listarDePerfil', () => {
     });
 });
 
-describe('GrupoRepository.buscar', () => {
-    test('con texto manda perfil y patron %texto% como parámetros', async () => {
-        await repo.buscar('p1', 'rock');
-        assert.deepEqual(pool.llamadas[0].params, ['p1', '%rock%']);
-        assert.doesNotMatch(pool.llamadas[0].sql, /rock/);
-    });
-    test('escapa los comodines % _ \\ del texto buscado', async () => {
-        await repo.buscar('p1', '50%_a\\b');
-        assert.deepEqual(pool.llamadas[0].params, ['p1', '%50\\%\\_a\\\\b%']);
-    });
-    test('sin texto manda null (lista todo) y limita a 30 resultados', async () => {
-        await repo.buscar('p1', '');
-        assert.deepEqual(pool.llamadas[0].params, ['p1', null]);
-        await repo.buscar('p1');
-        assert.deepEqual(pool.llamadas[1].params, ['p1', null]);
-        assert.match(pool.llamadas[0].sql, /LIMIT 30/);
-    });
-    test('devuelve las filas y traduce el error de BD', async () => {
-        pool.responder(/FROM chats c/, { rows: [{ id: 'g1' }] });
-        assert.deepEqual(await repo.buscar('p1', 'x'), [{ id: 'g1' }]);
-        pool.responder(/FROM chats c/, errorBD());
-        await assert.rejects(() => repo.buscar('p1', 'x'), { message: MSG });
-    });
-});
-
 describe('GrupoRepository.crear', () => {
     const chatCreado = () => pool.responder(/INSERT INTO chats/, { rows: [{ id: 'g1' }] });
 
-    test('grupo público sin miembros: BEGIN, chat, admin, COMMIT; devuelve el id', async () => {
+    test('sin miembros: BEGIN, chat, admin, COMMIT; devuelve el id', async () => {
         chatCreado();
         assert.equal(await repo.crear('p1', 'Nom', 'Desc'), 'g1');
         assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'INSERT', 'COMMIT']);
-        assert.deepEqual(pool.llamadas[1].params, ['Nom', 'Desc', 'p1', false, null]);
+        assert.deepEqual(pool.llamadas[1].params, ['Nom', 'Desc', 'p1']);
         assert.deepEqual(pool.llamadas[2].params, ['g1', 'p1']);
         assert.match(pool.llamadas[2].sql, /'admin'/);
         assert.equal(liberados, 1);
-    });
-    test('grupo privado (con código) marca es_privado=true', async () => {
-        chatCreado();
-        await repo.crear('p1', 'Nom', 'Desc', [], 'ABC123');
-        assert.deepEqual(pool.llamadas[1].params, ['Nom', 'Desc', 'p1', true, 'ABC123']);
     });
     test('con miembros hace un INSERT extra con unnest y la lista como parámetro', async () => {
         chatCreado();
@@ -84,17 +59,6 @@ describe('GrupoRepository.crear', () => {
         assert.match(pool.llamadas[3].sql, /unnest\(\$2::uuid\[\]\)/);
         assert.match(pool.llamadas[3].sql, /'miembro'/);
         assert.deepEqual(pool.llamadas[3].params, ['g1', ['p2', 'p3']]);
-    });
-    test('nombre repetido (23505 de otro índice): ROLLBACK y null', async () => {
-        pool.responder(/INSERT INTO chats/, errorBD('23505', { constraint: 'chats_nombre_unico' }));
-        assert.equal(await repo.crear('p1', 'Nom', 'D'), null);
-        assert.equal(verbos().at(-1), 'ROLLBACK');
-        assert.equal(liberados, 1);
-    });
-    test('código repetido (23505 en chats_codigo_unico): devuelve CODIGO_REPETIDO', async () => {
-        pool.responder(/INSERT INTO chats/, errorBD('23505', { constraint: 'chats_codigo_unico' }));
-        assert.equal(await repo.crear('p1', 'Nom', 'D', [], 'X'), CODIGO_REPETIDO);
-        assert.equal(CODIGO_REPETIDO, 'codigo-repetido');
     });
     test('otro error: ROLLBACK, libera y lanza el error traducido', async () => {
         chatCreado();
@@ -113,28 +77,16 @@ describe('GrupoRepository.obtenerPorId', () => {
         assert.deepEqual(await repo.obtenerPorId('g1', 'p1'), f);
         assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1']);
     });
+    test('"solo admins envían" solo vale si queda algún admin activo', async () => {
+        await repo.obtenerPorId('g1', 'p1');
+        assert.match(pool.llamadas[0].sql, /c\.solo_admins_envian AND EXISTS[\s\S]*p\.activo = true[\s\S]*cp\.rol = 'admin'[\s\S]*AS solo_admins_envian/);
+    });
     test('null si no existe o no es grupo', async () => {
         assert.equal(await repo.obtenerPorId('g1', 'p1'), null);
     });
     test('traduce el error de BD', async () => {
         pool.responder(/FROM chats c/, errorBD());
         await assert.rejects(() => repo.obtenerPorId('g1', 'p1'), { message: MSG });
-    });
-});
-
-describe('GrupoRepository.obtenerIdPorCodigo', () => {
-    test('devuelve el id del grupo privado con $1 = código', async () => {
-        pool.responder(/WHERE codigo = \$1/, { rows: [{ id: 'g1' }] });
-        assert.equal(await repo.obtenerIdPorCodigo('ABC'), 'g1');
-        assert.deepEqual(pool.llamadas[0].params, ['ABC']);
-        assert.match(pool.llamadas[0].sql, /es_privado = true/);
-    });
-    test('null si ningún grupo tiene ese código', async () => {
-        assert.equal(await repo.obtenerIdPorCodigo('zzz'), null);
-    });
-    test('traduce el error de BD', async () => {
-        pool.responder(/FROM chats/, errorBD());
-        await assert.rejects(() => repo.obtenerIdPorCodigo('x'), { message: MSG });
     });
 });
 
@@ -152,18 +104,19 @@ describe('GrupoRepository.listarMiembros', () => {
     });
 });
 
-describe('GrupoRepository.agregarMiembro / quitarMiembro', () => {
-    test('agregar es idempotente (ON CONFLICT DO NOTHING) con ($1, $2)', async () => {
-        assert.equal(await repo.agregarMiembro('g1', 'p1'), undefined);
-        assert.match(pool.llamadas[0].sql, /ON CONFLICT \(chat_id, perfil_id\) DO NOTHING/);
-        assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1']);
-    });
+describe('GrupoRepository.quitarMiembro', () => {
     test('quitar borra con ($1 grupo, $2 perfil) dentro de una transacción', async () => {
-        assert.equal(await repo.quitarMiembro('g1', 'p1'), undefined);
+        assert.deepEqual(await repo.quitarMiembro('g1', 'p1'), { unicoAdmin: false });
         const borrado = pool.llamadas.find(l => /DELETE FROM chat_participantes/.test(l.sql));
         assert.deepEqual(borrado.params, ['g1', 'p1']);
         assert.equal(verbos()[0], 'BEGIN');
         assert.equal(verbos().at(-1), 'COMMIT');
+        assert.equal(liberados, 1);
+    });
+    test('el único admin con otros integrantes: no borra nada y avisa', async () => {
+        pool.responder(/AS es_unico_admin/, { rows: [{ es_unico_admin: true }] });
+        assert.deepEqual(await repo.quitarMiembro('g1', 'p1'), { unicoAdmin: true });
+        assert.ok(!pool.llamadas.some(l => /DELETE/.test(l.sql)));
         assert.equal(liberados, 1);
     });
     test('quitar también lo retira del ranking del grupo si hay uno', async () => {
@@ -179,10 +132,17 @@ describe('GrupoRepository.agregarMiembro / quitarMiembro', () => {
         await repo.quitarMiembro('g1', 'p1');
         assert.ok(!pool.llamadas.some(l => /ranking_participantes/.test(l.sql)));
     });
-    test('ambos traducen el error de BD', async () => {
+    test('traduce el error de BD', async () => {
         pool.responder(/chat_participantes/, errorBD());
-        await assert.rejects(() => repo.agregarMiembro('g1', 'p1'), { message: MSG });
         await assert.rejects(() => repo.quitarMiembro('g1', 'p1'), { message: MSG });
+    });
+});
+
+describe('GrupoRepository.filtrarExpulsados', () => {
+    test('devuelve los ids sacados, con ($1 grupo, $2 lista)', async () => {
+        pool.responder(/FROM chat_expulsados/, { rows: [{ perfil_id: 'p2' }] });
+        assert.deepEqual(await repo.filtrarExpulsados('g1', ['p2', 'p3']), ['p2']);
+        assert.deepEqual(pool.llamadas[0].params, ['g1', ['p2', 'p3']]);
     });
 });
 
