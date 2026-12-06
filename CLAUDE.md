@@ -46,6 +46,8 @@ Este repo trabaja junto con FRONTEND_MELODIKA, que puede tener su propio chat de
 - No duplicar: reutilizar helpers, validadores y servicios existentes antes de crear nuevos.
 - Constantes en lugar de textos o números "mágicos" repetidos.
 - Cada archivo nuevo va en la carpeta de su capa.
+- Crear una subcarpeta cuando haya tres o más archivos de la misma familia, o cuando cueste encontrar algo.
+- Los pasos internos que corren dentro de la transacción de otro repository (reciben el `client`) van en `src/repositories/transacciones/`.
 
 ## 5. Arquitectura por capas (la existente)
 `controllers → services → repositories`

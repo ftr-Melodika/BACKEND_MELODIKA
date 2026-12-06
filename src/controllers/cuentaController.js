@@ -64,6 +64,8 @@ router.delete("/yo", verificarToken, catchAsync(async (req, res) => {
            content: { "application/json": { schema: { type: "object", properties: { password: { type: "string" } } } } }
        } */
     await cuentaService.eliminarCuenta(req.user, req.body?.password);
+    // Para que este token no siga sirviendo mientras está en memoria (verificarToken ya validó el formato)
+    olvidarToken(req.headers.authorization.split(' ')[1]);
 
     res.status(status.OK).json({
         success: true,

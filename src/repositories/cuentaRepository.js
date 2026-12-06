@@ -1,4 +1,6 @@
 import { pool } from '../database/db.js';
+import { enTransaccion } from '../database/enTransaccion.js';
+import { limpiarDatosDeCuenta } from './transacciones/limpiezaCuenta.js';
 import Cuenta from '../entities/Cuenta.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js'; 
@@ -31,11 +33,16 @@ class CuentaRepository {
         }
     }
 
-    // Borra el usuario de Supabase Auth. Por las claves foráneas en cascada se van también
-    // su cuenta, perfiles, progreso, amistades, mensajes, sesiones y refresh tokens.
+    // Borra el usuario de Supabase Auth. Por las claves foráneas en cascada se van también su cuenta,
+    // perfiles, progreso, eventos, amistades, participaciones en grupos, sesiones y refresh tokens.
+    // Antes se limpia lo que la cascada no cubre; todo junto: si algo falla, no se borra nada.
+    // Los grupos que quedan sin integrantes se conservan, como cuando sale la última persona.
     async eliminarPorAuthId(authId) {
         try {
-            await pool.query('DELETE FROM auth.users WHERE id = $1', [authId]);
+            await enTransaccion(async (client) => {
+                await limpiarDatosDeCuenta(client, authId);
+                await client.query('DELETE FROM auth.users WHERE id = $1', [authId]);
+            });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.ELIMINAR_CUENTA);
         }

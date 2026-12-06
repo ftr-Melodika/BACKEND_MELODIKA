@@ -1,6 +1,6 @@
 import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
-import { bloquearRanking, retirarDeRanking } from './retiroRanking.js';
+import { bloquearRanking, retirarDeRanking } from './transacciones/retiroRanking.js';
 import { SQL_RACHA_VIGENTE } from './PerfilesRepository.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';

@@ -5,7 +5,7 @@ import * as h from '../_ayudas/appControlador.js';
 const servicio = h.servicioFalso(['login', 'refrescarSesion', 'cerrarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword', 'solicitarRecuperacionPassword', 'restablecerPassword']);
 servicio.tieneContraseña = mock.fn(() => true);
 h.mockearModulo(mock, 'services/cuentaService.js', { defaultExport: h.claseFalsa(servicio) });
-h.mockearSupabase(mock);
+const supabaseFalso = h.mockearSupabase(mock);
 const router = (await import(h.rutaSrc('controllers/cuentaController.js'))).default;
 let app;
 before(async () => { app = await h.levantarApp('/api/cuentas', router); });
@@ -53,6 +53,14 @@ test('DELETE /yo sin body: la contraseña llega undefined (cuentas de Google)', 
     const r = await app.pedir('DELETE', '/api/cuentas/yo');
     assert.equal(r.status, 200);
     assert.equal(llamada('eliminarCuenta')[1], undefined);
+});
+
+test('DELETE /yo: olvida el token, así el siguiente pedido vuelve a consultar a Supabase', async () => {
+    await app.pedir('GET', '/api/cuentas/yo');
+    await app.pedir('DELETE', '/api/cuentas/yo');
+    const antes = supabaseFalso.consultas.length;
+    await app.pedir('GET', '/api/cuentas/yo');
+    assert.equal(supabaseFalso.consultas.length, antes + 1);
 });
 
 test('DELETE /yo: sin token -> 401', async () => {

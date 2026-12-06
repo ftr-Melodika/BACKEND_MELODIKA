@@ -46,13 +46,46 @@ describe('CuentaRepository.encontrarPorAuthId', () => {
 });
 
 describe('CuentaRepository.eliminarPorAuthId', () => {
-    test('borra de auth.users con $1 y no devuelve nada', async () => {
+    const sqls = () => pool.llamadas.map(l => l.sql);
+    const posicion = (patron) => sqls().findIndex(sql => patron.test(sql));
+    const conParticipaciones = (filas) => pool.responder(/SELECT chat_id, perfil_id FROM chat_participantes/, { rows: filas });
+
+    test('en una transacción: borra los mensajes y después el usuario de auth', async () => {
         assert.equal(await repo.eliminarPorAuthId('u1'), undefined);
-        assert.match(pool.llamadas[0].sql, /DELETE FROM auth\.users WHERE id = \$1/);
-        assert.deepEqual(pool.llamadas[0].params, ['u1']);
+        assert.equal(sqls()[0], 'BEGIN');
+        assert.equal(sqls().at(-1), 'COMMIT');
+        const mensajes = posicion(/DELETE FROM mensajes WHERE remitente_id IN/);
+        const usuario = posicion(/DELETE FROM auth\.users WHERE id = \$1/);
+        assert.ok(mensajes > 0 && mensajes < usuario);
+        assert.deepEqual(pool.llamadas[mensajes].params, ['u1']);
+        assert.deepEqual(pool.llamadas[usuario].params, ['u1']);
+    });
+    test('incluye los perfiles dados de baja', async () => {
+        await repo.eliminarPorAuthId('u1');
+        assert.ok(sqls().every(sql => !/activo/.test(sql)));
+    });
+    test('retira a cada perfil del ranking de sus grupos antes de borrar el usuario', async () => {
+        conParticipaciones([{ chat_id: 'g1', perfil_id: 'p1' }, { chat_id: 'g2', perfil_id: 'p2' }]);
+        pool.responder(/FROM grupo_rankings WHERE chat_id = \$1 FOR UPDATE/, { rows: [{ es_privado: false }] });
+        await repo.eliminarPorAuthId('u1');
+        const retiros = pool.llamadas.filter(l => /DELETE FROM ranking_participantes/.test(l.sql));
+        assert.deepEqual(retiros.map(l => l.params), [['g1', 'p1'], ['g2', 'p2']]);
+        assert.ok(posicion(/DELETE FROM grupo_rankings/) < posicion(/DELETE FROM auth\.users/));
+    });
+    test('no borra los grupos, aunque queden vacíos', async () => {
+        conParticipaciones([{ chat_id: 'g1', perfil_id: 'p1' }]);
+        await repo.eliminarPorAuthId('u1');
+        assert.equal(posicion(/DELETE FROM chats/), -1);
+    });
+    test('si falla un paso previo, deshace todo y no borra el usuario', async () => {
+        pool.responder(/DELETE FROM mensajes/, errorBD());
+        await assert.rejects(() => repo.eliminarPorAuthId('u1'), { message: MENSAJES_ERROR_DB.ELIMINAR_CUENTA });
+        assert.equal(sqls().at(-1), 'ROLLBACK');
+        assert.equal(posicion(/DELETE FROM auth\.users/), -1);
     });
     test('traduce el error de BD', async () => {
         pool.responder(/DELETE FROM auth\.users/, errorBD());
         await assert.rejects(() => repo.eliminarPorAuthId('u1'), { message: MENSAJES_ERROR_DB.ELIMINAR_CUENTA });
+        assert.equal(sqls().at(-1), 'ROLLBACK');
     });
 });

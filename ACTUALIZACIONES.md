@@ -2,6 +2,14 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-06 17:44 · Eliminar cuenta: mensajes y rankings
+- `DELETE /api/cuentas/yo` ahora borra también los mensajes de grupo de la cuenta (antes quedaban sin autor).
+- Rankings: igual que al salir de un grupo, pasan a otro participante o se borran si no queda nadie.
+- Todo va en una transacción y el token usado deja de aceptarse al instante.
+- Sin cambios en rutas ni respuestas. Sin migraciones. Sin cambios en el frontend.
+- Reglas decididas: un grupo sin integrantes se conserva oculto (la rama local `fix-grupos-huerfanos` no se integra). Cuando existan las denuncias, se guarda una copia anónima del mensaje denunciado por un tiempo limitado (falta definir cuánto) y se avisa en la app y en la política de privacidad.
+- Falta: que "Eliminar perfil" también borre sus datos y mensajes (tarea aparte), y la página web para pedir el borrado que exige Google Play.
+
 ## 2026-12-03 · El único admin no puede salir
 - `DELETE .../salir` responde 409 ("designá otro admin antes de salir") si sos el único admin y quedan integrantes. Si estás solo, podés salir.
 - Un grupo todavía puede quedar sin admins si el único admin elimina su perfil o su cuenta.
