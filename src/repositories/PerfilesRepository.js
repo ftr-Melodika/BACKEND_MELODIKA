@@ -1,6 +1,6 @@
 import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
-import { retirarDeRanking } from './transacciones/retiroRanking.js';
+import { limpiarDatosDePerfiles } from './transacciones/limpiezaPerfiles.js';
 import Perfil from '../entities/Perfiles.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
@@ -147,29 +147,20 @@ class PerfilRepository {
         }
     }
 
-    // Realiza un borrado lógico del perfil. Los rankings que creó pasan a otra persona.
+    // Borra el perfil y todos sus datos; no se puede deshacer. Por las claves foráneas en cascada se van
+    // progreso, eventos, amistades, favoritas y participaciones en grupos. Los grupos vacíos se conservan.
+    // Devuelve false, sin tocar nada, si el perfil no existe, está dado de baja o es de otra cuenta.
     async eliminarPerfil(perfilId, cuentaId) {
         try {
-            const query = `
-                UPDATE perfiles
-                SET activo = false
-                WHERE id = $1 AND cuenta_id = $2 AND activo = true
-                RETURNING id;
-            `;
-
             return await enTransaccion(async (client) => {
-                const resultado = await client.query(query, [perfilId, cuentaId]);
-
-                // Si rowCount es 0, el perfil no existía, ya estaba borrado o es de otra cuenta.
-                if (resultado.rowCount === 0) return false;
-
-                const creados = await client.query(
-                    'SELECT chat_id FROM grupo_rankings WHERE creador_id = $1 ORDER BY chat_id',
-                    [perfilId]
+                const propio = await client.query(
+                    'SELECT id FROM perfiles WHERE id = $1 AND cuenta_id = $2 AND activo = true FOR UPDATE',
+                    [perfilId, cuentaId]
                 );
-                for (const { chat_id: grupoId } of creados.rows) {
-                    await retirarDeRanking(client, grupoId, perfilId);
-                }
+                if (propio.rows.length === 0) return false;
+
+                await limpiarDatosDePerfiles(client, [perfilId]);
+                await client.query('DELETE FROM perfiles WHERE id = $1', [perfilId]);
                 return true;
             });
         } catch (error) {

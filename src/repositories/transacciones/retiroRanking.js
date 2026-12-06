@@ -1,5 +1,5 @@
-// Sacar a alguien de un ranking. Lo usan salir del ranking, salir del grupo y dar de baja el perfil,
-// cada uno dentro de su propia transacción.
+// Sacar a alguien de un ranking. Lo usan salir del ranking, salir del grupo, que un admin saque a alguien
+// y eliminar un perfil o una cuenta, cada uno dentro de su propia transacción.
 
 // Participantes que siguen contando: están en el grupo y tienen el perfil activo
 const PARTICIPANTES_VIGENTES = `

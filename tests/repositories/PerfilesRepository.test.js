@@ -179,30 +179,40 @@ describe('PerfilRepository.actualizarRachaDiaria', () => {
 });
 
 describe('PerfilRepository.eliminarPerfil', () => {
-    test('true cuando alguna fila se actualizó, con parámetros (perfilId, cuentaId)', async () => {
-        pool.responder(/UPDATE perfiles/, { rows: [{ id: 'p1' }], rowCount: 1 });
+    const PROPIO = /SELECT id FROM perfiles WHERE id = \$1 AND cuenta_id = \$2/;
+    const esPropio = () => pool.responder(PROPIO, { rows: [{ id: 'p1' }] });
+    const posicion = (patron) => pool.llamadas.findIndex(l => patron.test(l.sql));
+
+    test('borra mensajes y perfil en una transacción, tras comprobar que es de la cuenta', async () => {
+        esPropio();
         assert.equal(await repo.eliminarPerfil('p1', 'c1'), true);
-        const baja = pool.llamadas.find(l => /SET activo = false/.test(l.sql));
-        assert.deepEqual(baja.params, ['p1', 'c1']);
-        assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'SELECT', 'COMMIT']);
+        assert.deepEqual(pool.llamadas[posicion(PROPIO)].params, ['p1', 'c1']);
+        const mensajes = posicion(/DELETE FROM mensajes/);
+        const perfil = posicion(/DELETE FROM perfiles WHERE id = \$1/);
+        assert.ok(posicion(PROPIO) < mensajes && mensajes < perfil);
+        assert.deepEqual(pool.llamadas[mensajes].params, [['p1']]);
+        assert.deepEqual(pool.llamadas[perfil].params, ['p1']);
+        assert.equal(verbos()[0], 'BEGIN');
+        assert.equal(verbos().at(-1), 'COMMIT');
         assert.equal(liberados, 1);
     });
-    test('al darlo de baja lo retira del ranking de los grupos que creó', async () => {
-        pool.responder(/UPDATE perfiles/, { rows: [{ id: 'p1' }], rowCount: 1 });
-        pool.responder(/SELECT chat_id FROM grupo_rankings WHERE creador_id/, { rows: [{ chat_id: 'g1' }] });
+    test('lo retira del ranking de todos sus grupos', async () => {
+        esPropio();
+        pool.responder(/SELECT chat_id, perfil_id FROM chat_participantes/, { rows: [{ chat_id: 'g1', perfil_id: 'p1' }] });
         pool.responder(/FROM grupo_rankings WHERE chat_id = \$1 FOR UPDATE/, { rows: [{ es_privado: false }] });
         assert.equal(await repo.eliminarPerfil('p1', 'c1'), true);
-        const retiro = pool.llamadas.find(l => /DELETE FROM ranking_participantes/.test(l.sql));
+        const retiro = pool.llamadas[posicion(/DELETE FROM ranking_participantes/)];
         assert.deepEqual(retiro.params, ['g1', 'p1']);
-        assert.equal(verbos().at(-1), 'COMMIT');
     });
-    test('false cuando no había nada que borrar (sin tocar rankings)', async () => {
+    test('false y no borra nada si no es un perfil activo de la cuenta', async () => {
         assert.equal(await repo.eliminarPerfil('p1', 'c1'), false);
-        assert.ok(!pool.llamadas.some(l => /grupo_rankings/.test(l.sql)));
+        assert.equal(posicion(/DELETE/), -1);
     });
-    test('traduce el error de BD', async () => {
-        pool.responder(/UPDATE perfiles/, errorBD());
+    test('si falla, deshace todo y traduce el error de BD', async () => {
+        esPropio();
+        pool.responder(/DELETE FROM perfiles/, errorBD());
         await assert.rejects(() => repo.eliminarPerfil('p1', 'c1'), { message: MENSAJES_ERROR_DB.ELIMINAR_PERFIL });
+        assert.equal(verbos().at(-1), 'ROLLBACK');
     });
 });
 

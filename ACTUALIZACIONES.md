@@ -2,6 +2,13 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-06 18:17 · Eliminar perfil borra de verdad
+- `DELETE /api/perfiles/:id` ya no desactiva el perfil: lo borra con su progreso, amistades, favoritas y mensajes. No se puede deshacer y su username queda libre.
+- Rankings y grupos vacíos: igual que al eliminar la cuenta.
+- Sin cambios en rutas ni respuestas. Sin migraciones. Swagger regenerado.
+- Los perfiles dados de baja antes de este cambio quedan como estaban.
+- Recomendado en el frontend: que el aviso diga qué se borra.
+
 ## 2026-12-06 17:44 · Eliminar cuenta: mensajes y rankings
 - `DELETE /api/cuentas/yo` ahora borra también los mensajes de grupo de la cuenta (antes quedaban sin autor).
 - Rankings: igual que al salir de un grupo, pasan a otro participante o se borran si no queda nadie.

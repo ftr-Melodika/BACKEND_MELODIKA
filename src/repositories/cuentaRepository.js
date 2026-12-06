@@ -1,6 +1,6 @@
 import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
-import { limpiarDatosDeCuenta } from './transacciones/limpiezaCuenta.js';
+import { limpiarDatosDePerfiles } from './transacciones/limpiezaPerfiles.js';
 import Cuenta from '../entities/Cuenta.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js'; 
@@ -40,7 +40,15 @@ class CuentaRepository {
     async eliminarPorAuthId(authId) {
         try {
             await enTransaccion(async (client) => {
-                await limpiarDatosDeCuenta(client, authId);
+                // Todos sus perfiles, también los dados de baja. Bloqueados para que no entren datos nuevos.
+                const perfiles = await client.query(
+                    `SELECT p.id FROM perfiles p
+                     JOIN cuentas c ON c.id = p.cuenta_id
+                     WHERE c.auth_id = $1
+                     FOR UPDATE OF p`,
+                    [authId]
+                );
+                await limpiarDatosDePerfiles(client, perfiles.rows.map((perfil) => perfil.id));
                 await client.query('DELETE FROM auth.users WHERE id = $1', [authId]);
             });
         } catch (error) {

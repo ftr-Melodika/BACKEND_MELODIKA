@@ -50,14 +50,17 @@ describe('CuentaRepository.eliminarPorAuthId', () => {
     const posicion = (patron) => sqls().findIndex(sql => patron.test(sql));
     const conParticipaciones = (filas) => pool.responder(/SELECT chat_id, perfil_id FROM chat_participantes/, { rows: filas });
 
+    const conPerfiles = (...ids) => pool.responder(/SELECT p\.id FROM perfiles/, { rows: ids.map(id => ({ id })) });
+
     test('en una transacción: borra los mensajes y después el usuario de auth', async () => {
+        conPerfiles('p1', 'p2');
         assert.equal(await repo.eliminarPorAuthId('u1'), undefined);
         assert.equal(sqls()[0], 'BEGIN');
         assert.equal(sqls().at(-1), 'COMMIT');
-        const mensajes = posicion(/DELETE FROM mensajes WHERE remitente_id IN/);
+        const mensajes = posicion(/DELETE FROM mensajes WHERE remitente_id = ANY/);
         const usuario = posicion(/DELETE FROM auth\.users WHERE id = \$1/);
         assert.ok(mensajes > 0 && mensajes < usuario);
-        assert.deepEqual(pool.llamadas[mensajes].params, ['u1']);
+        assert.deepEqual(pool.llamadas[mensajes].params, [['p1', 'p2']]);
         assert.deepEqual(pool.llamadas[usuario].params, ['u1']);
     });
     test('incluye los perfiles dados de baja', async () => {

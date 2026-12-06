@@ -55,6 +55,15 @@
         ],
         "summary": "Eliminar la cuenta propia con todos sus perfiles y datos (pide password si la cuenta es de email)",
         "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
@@ -1863,7 +1872,7 @@
         "tags": [
           "Perfiles"
         ],
-        "summary": "Eliminar perfil (Lógico)",
+        "summary": "Eliminar un perfil propio con sus datos y mensajes (no se puede deshacer)",
         "description": "",
         "parameters": [
           {
