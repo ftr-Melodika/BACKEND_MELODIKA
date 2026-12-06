@@ -96,7 +96,7 @@ router.post("/", verificarToken, validarDatosCrearPerfil, catchAsync(async (req,
 router.delete("/:id", verificarToken, validarIdPerfil, catchAsync(async (req, res) => {
     
     /* #swagger.tags = ['Perfiles']
-       #swagger.summary = 'Eliminar un perfil propio con sus datos y mensajes (no se puede deshacer)' */
+       #swagger.summary = 'Eliminar un perfil propio con sus datos; sus mensajes de grupo quedan vacíos (no se puede deshacer)' */
 
     const authId = req.user.id;
     const { id } = req.params;

@@ -1872,7 +1872,7 @@
         "tags": [
           "Perfiles"
         ],
-        "summary": "Eliminar un perfil propio con sus datos y mensajes (no se puede deshacer)",
+        "summary": "Eliminar un perfil propio con sus datos; sus mensajes de grupo quedan vacíos (no se puede deshacer)",
         "description": "",
         "parameters": [
           {

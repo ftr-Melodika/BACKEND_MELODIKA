@@ -1,6 +1,7 @@
 // Lo que las claves foráneas no resuelven solas al eliminar perfiles (uno, o todos los de una cuenta).
 // Se llama antes de borrarlos, dentro de la misma transacción (`client`).
 import { retirarDeRanking } from './retiroRanking.js';
+import { CONTENIDO_MENSAJE_ELIMINADO } from '../../helpers/mensajeEliminado.js';
 
 // Igual que al salir de un grupo: el ranking pasa a otra persona o, si no queda nadie, se borra.
 // El orden fijo evita que dos borrados a la vez se traben entre sí.
@@ -16,12 +17,15 @@ async function retirarDeSusRankings(client, perfilIds) {
     }
 }
 
-// Si no se borran acá, la base los conserva sin autor (la clave foránea es SET NULL)
-async function borrarMensajes(client, perfilIds) {
-    await client.query('DELETE FROM mensajes WHERE remitente_id = ANY($1::uuid[])', [perfilIds]);
+// La fila queda (así el chat no pierde el orden ni los cursores), pero sin texto y sin autor
+async function vaciarMensajes(client, perfilIds) {
+    await client.query(
+        'UPDATE mensajes SET contenido = $2, remitente_id = NULL WHERE remitente_id = ANY($1::uuid[])',
+        [perfilIds, CONTENIDO_MENSAJE_ELIMINADO]
+    );
 }
 
 export async function limpiarDatosDePerfiles(client, perfilIds) {
     await retirarDeSusRankings(client, perfilIds);
-    await borrarMensajes(client, perfilIds);
+    await vaciarMensajes(client, perfilIds);
 }

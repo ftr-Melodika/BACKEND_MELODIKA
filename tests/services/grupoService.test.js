@@ -38,10 +38,16 @@ test('listarMisGrupos: da formato y arma el último mensaje solo si existe', asy
     ];
     const r = await servicio.listarMisGrupos('auth', 'P1');
     assert.equal(r[0].esCreador, true);
-    assert.deepEqual(r[0].ultimoMensaje, { contenido: 'hola', createdAt: 'f', remitenteNombre: 'Ana' });
+    assert.deepEqual(r[0].ultimoMensaje, { contenido: 'hola', createdAt: 'f', remitenteNombre: 'Ana', eliminado: false });
     assert.equal(r[1].esCreador, false);
     assert.equal(r[1].ultimoMensaje, null);
     assert.deepEqual(llamadas[0], ['acceso', 'auth', 'P1']);
+});
+
+test('listarMisGrupos: marca como eliminado un último mensaje vaciado', async () => {
+    grupoFalso.listarDePerfil = async () => [filaGrupo({ ultimo_contenido: '', ultimo_created_at: 'f', ultimo_remitente_nombre: null })];
+    const [grupo] = await servicio.listarMisGrupos('auth', 'P1');
+    assert.deepEqual(grupo.ultimoMensaje, { contenido: '', createdAt: 'f', remitenteNombre: null, eliminado: true });
 });
 
 test('crearGrupo: sin invitados y con detalle del grupo', async () => {

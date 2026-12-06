@@ -183,14 +183,14 @@ describe('PerfilRepository.eliminarPerfil', () => {
     const esPropio = () => pool.responder(PROPIO, { rows: [{ id: 'p1' }] });
     const posicion = (patron) => pool.llamadas.findIndex(l => patron.test(l.sql));
 
-    test('borra mensajes y perfil en una transacción, tras comprobar que es de la cuenta', async () => {
+    test('vacía mensajes y borra el perfil en una transacción, tras comprobar que es de la cuenta', async () => {
         esPropio();
         assert.equal(await repo.eliminarPerfil('p1', 'c1'), true);
         assert.deepEqual(pool.llamadas[posicion(PROPIO)].params, ['p1', 'c1']);
-        const mensajes = posicion(/DELETE FROM mensajes/);
+        const mensajes = posicion(/UPDATE mensajes/);
         const perfil = posicion(/DELETE FROM perfiles WHERE id = \$1/);
         assert.ok(posicion(PROPIO) < mensajes && mensajes < perfil);
-        assert.deepEqual(pool.llamadas[mensajes].params, [['p1']]);
+        assert.deepEqual(pool.llamadas[mensajes].params, [['p1'], '']);
         assert.deepEqual(pool.llamadas[perfil].params, ['p1']);
         assert.equal(verbos()[0], 'BEGIN');
         assert.equal(verbos().at(-1), 'COMMIT');

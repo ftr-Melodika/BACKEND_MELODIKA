@@ -2,6 +2,12 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-06 18:51 · Mensajes de quien elimina: se vacían, no se borran (reemplaza esa parte de las dos entradas de abajo)
+- Al eliminar cuenta o perfil, sus mensajes de grupo (también las invitaciones a ranking) quedan sin texto y sin autor; el texto se borra de la base.
+- Cada mensaje y cada `ultimoMensaje` suman `eliminado` (`true`/`false`). Si es `true`: `contenido` vacío y `remitente` / `remitenteNombre` en null. `tipo` no cambia.
+- Los cursores `antes`/`despues` siguen funcionando.
+- Sin migraciones. El frontend lo muestra como "Mensaje eliminado" (rama `mensajes-eliminados`).
+
 ## 2026-12-06 18:17 · Eliminar perfil borra de verdad
 - `DELETE /api/perfiles/:id` ya no desactiva el perfil: lo borra con su progreso, amistades, favoritas y mensajes. No se puede deshacer y su username queda libre.
 - Rankings y grupos vacíos: igual que al eliminar la cuenta.

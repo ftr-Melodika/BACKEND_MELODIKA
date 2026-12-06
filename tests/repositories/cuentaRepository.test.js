@@ -52,15 +52,15 @@ describe('CuentaRepository.eliminarPorAuthId', () => {
 
     const conPerfiles = (...ids) => pool.responder(/SELECT p\.id FROM perfiles/, { rows: ids.map(id => ({ id })) });
 
-    test('en una transacción: borra los mensajes y después el usuario de auth', async () => {
+    test('en una transacción: vacía los mensajes y después el usuario de auth', async () => {
         conPerfiles('p1', 'p2');
         assert.equal(await repo.eliminarPorAuthId('u1'), undefined);
         assert.equal(sqls()[0], 'BEGIN');
         assert.equal(sqls().at(-1), 'COMMIT');
-        const mensajes = posicion(/DELETE FROM mensajes WHERE remitente_id = ANY/);
+        const mensajes = posicion(/UPDATE mensajes SET contenido = \$2, remitente_id = NULL/);
         const usuario = posicion(/DELETE FROM auth\.users WHERE id = \$1/);
         assert.ok(mensajes > 0 && mensajes < usuario);
-        assert.deepEqual(pool.llamadas[mensajes].params, [['p1', 'p2']]);
+        assert.deepEqual(pool.llamadas[mensajes].params, [['p1', 'p2'], '']);
         assert.deepEqual(pool.llamadas[usuario].params, ['u1']);
     });
     test('incluye los perfiles dados de baja', async () => {
@@ -81,7 +81,7 @@ describe('CuentaRepository.eliminarPorAuthId', () => {
         assert.equal(posicion(/DELETE FROM chats/), -1);
     });
     test('si falla un paso previo, deshace todo y no borra el usuario', async () => {
-        pool.responder(/DELETE FROM mensajes/, errorBD());
+        pool.responder(/UPDATE mensajes/, errorBD());
         await assert.rejects(() => repo.eliminarPorAuthId('u1'), { message: MENSAJES_ERROR_DB.ELIMINAR_CUENTA });
         assert.equal(sqls().at(-1), 'ROLLBACK');
         assert.equal(posicion(/DELETE FROM auth\.users/), -1);

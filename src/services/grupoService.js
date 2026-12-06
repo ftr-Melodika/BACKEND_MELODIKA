@@ -3,6 +3,7 @@ import amistadService from './amistadService.js';
 import perfilService from './perfilService.js';
 import { mismoPerfil } from '../helpers/relacionAmistad.js';
 import { ROL_ADMIN } from '../helpers/rolesGrupo.js';
+import { esMensajeEliminado } from '../helpers/mensajeEliminado.js';
 
 const grupoRepository = new GrupoRepository();
 
@@ -17,6 +18,7 @@ const aMensaje = (fila, perfilId) => ({
         ? { id: fila.remitente_id, nombre: fila.remitente_nombre, username: fila.remitente_username }
         : null,
     esMio: mismoPerfil(fila.remitente_id, perfilId),
+    eliminado: esMensajeEliminado(fila.contenido),
 });
 
 class GrupoService {
@@ -87,6 +89,7 @@ class GrupoService {
                     contenido: fila.ultimo_contenido,
                     createdAt: fila.ultimo_created_at,
                     remitenteNombre: fila.ultimo_remitente_nombre,
+                    eliminado: esMensajeEliminado(fila.ultimo_contenido),
                 }
                 : null,
         }));
