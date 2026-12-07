@@ -2,6 +2,15 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-07 00:51 · Código organizado por módulo (sin cambios de comportamiento)
+- `src/modulos/<modulo>/` junta todo lo de cada tema, separado en `controllers/`, `services/`, `repositories/` (y `validadores/`, `errores/`, etc. donde hace falta): `cuenta`, `perfil`, `amistad`, `grupo`, `ranking`, `curso`, `cancion`.
+- Lo que usan todos está en `src/compartido/`. `src/database/` y `src/index.js` no se movieron.
+- Los tests siguen la misma forma (`tests/modulos/`, `tests/compartido/`).
+- `PerfilesRepository.js` ahora se llama `perfilRepository.js`.
+- CLAUDE.md actualizado con la nueva organización.
+- Sin cambios en rutas, respuestas ni Swagger. Sin migraciones. El frontend no tiene que hacer nada.
+- Las ramas anteriores a este cambio (como la de denunciar y bloquear) hay que rehacerlas sobre esta estructura.
+
 ## 2026-12-06 18:51 · Mensajes de quien elimina: se vacían, no se borran (reemplaza esa parte de las dos entradas de abajo)
 - Al eliminar cuenta o perfil, sus mensajes de grupo (también las invitaciones a ranking) quedan sin texto y sin autor; el texto se borra de la base.
 - Cada mensaje y cada `ultimoMensaje` suman `eliminado` (`true`/`false`). Si es `true`: `contenido` vacío y `remitente` / `remitenteNombre` en null. `tipo` no cambia.

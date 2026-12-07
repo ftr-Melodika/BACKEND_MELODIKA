@@ -1,7 +1,7 @@
 // Ayudas para probar controllers por HTTP real, sin base de datos ni Supabase.
 // Uso (en un test, ANTES de importar el controller):
 //   const { mock } = await import('node:test');
-//   const h = await import('../_ayudas/appControlador.js');
+//   const h = await import('./appControlador.js');
 //   const svc = h.servicioFalso(['listar']);
 //   h.mockearModulo(mock, 'services/x.js', { defaultExport: svc });
 //   h.mockearSupabase(mock);                      // token 'token-ok' => USUARIO
@@ -51,7 +51,7 @@ export const claseFalsa = (servicio) => class { constructor() { return servicio;
 export async function levantarApp(prefijo, router) {
     const silencio = mockGlobal.method(console, 'log', () => {});
     const silencioErr = mockGlobal.method(console, 'error', () => {});
-    const { errorHandler } = await import(rutaSrc('middlewares/errorHandler.js'));
+    const { errorHandler } = await import(rutaSrc('compartido/middlewares/errorHandler.js'));
     const app = express();
     app.use(express.json());
     app.use(prefijo, router);
