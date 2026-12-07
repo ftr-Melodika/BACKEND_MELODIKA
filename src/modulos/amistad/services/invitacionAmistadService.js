@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import InvitacionAmistadRepository from '../repositories/invitacionAmistadRepository.js';
 import AmistadRepository from '../repositories/amistadRepository.js';
 import perfilService from '../../perfil/services/perfilService.js';
-import { mismoPerfil, describirRelacion } from '../helpers/relacionAmistad.js';
+import { describirRelacion } from '../helpers/relacionAmistad.js';
+import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
 
 const invitacionRepository = new InvitacionAmistadRepository();
 // Usa el repositorio y no amistadService porque amistadService ya importa este servicio (evita un ciclo de imports)

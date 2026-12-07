@@ -1,7 +1,7 @@
 import GrupoRepository from '../repositories/grupoRepository.js';
 import amistadService from '../../amistad/services/amistadService.js';
 import perfilService from '../../perfil/services/perfilService.js';
-import { mismoPerfil } from '../../amistad/helpers/relacionAmistad.js';
+import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
 import { ROL_ADMIN } from '../helpers/rolesGrupo.js';
 import { esMensajeEliminado } from '../helpers/mensajeEliminado.js';
 

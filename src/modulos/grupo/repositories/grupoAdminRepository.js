@@ -3,8 +3,25 @@ import { pool } from '../../../database/db.js';
 import { enTransaccion } from '../../../database/enTransaccion.js';
 import { retirarDeRanking } from '../../ranking/transacciones/retiroRanking.js';
 import { ROL_ADMIN, ROL_MIEMBRO } from '../helpers/rolesGrupo.js';
+import { MAX_INTEGRANTES_GRUPO } from '../helpers/limitesGrupo.js';
 import { manejarErrorDB } from '../../../compartido/errores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../../../compartido/errores/mensajesErrorDB.js';
+
+// Integrantes activos del grupo $1 y cuántos de la lista $2 todavía no están en él
+const CONTAR_LUGARES = `
+    SELECT (
+        SELECT COUNT(*)::int
+        FROM chat_participantes cp
+        JOIN perfiles p ON p.id = cp.perfil_id AND p.activo = true
+        WHERE cp.chat_id = $1
+    ) AS actuales, (
+        SELECT COUNT(*)::int
+        FROM unnest($2::uuid[]) AS miembro_id
+        WHERE NOT EXISTS (
+            SELECT 1 FROM chat_participantes cp WHERE cp.chat_id = $1 AND cp.perfil_id = miembro_id
+        )
+    ) AS nuevos
+`;
 
 class GrupoAdminRepository {
 
@@ -63,10 +80,16 @@ class GrupoAdminRepository {
         }
     }
 
-    // Suma integrantes (a quien ya está no le cambia el rol) y les levanta la expulsión
+    // Suma integrantes (a quien ya está no le cambia el rol) y les levanta la expulsión.
+    // Si no entran todos, devuelve { lleno: true } sin tocar nada.
+    // Se bloquea la fila del grupo: si dos personas agregan a la vez, la segunda ya ve el total actualizado.
     async agregarMiembros(grupoId, miembroIds) {
         try {
-            await enTransaccion(async (client) => {
+            return await enTransaccion(async (client) => {
+                await client.query('SELECT id FROM chats WHERE id = $1 FOR UPDATE', [grupoId]);
+                const { actuales, nuevos } = (await client.query(CONTAR_LUGARES, [grupoId, miembroIds])).rows[0];
+                if (nuevos > 0 && actuales + nuevos > MAX_INTEGRANTES_GRUPO) return { lleno: true };
+
                 await client.query(
                     'DELETE FROM chat_expulsados WHERE chat_id = $1 AND perfil_id = ANY($2::uuid[])',
                     [grupoId, miembroIds]
@@ -77,6 +100,7 @@ class GrupoAdminRepository {
                      ON CONFLICT (chat_id, perfil_id) DO NOTHING`,
                     [grupoId, miembroIds]
                 );
+                return { lleno: false };
             });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);

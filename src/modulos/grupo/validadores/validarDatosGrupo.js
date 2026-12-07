@@ -1,9 +1,9 @@
 import validadores from '../../../compartido/validacion/validadores.js';
 import { rechazar, tieneNul, validarIdEnRuta } from '../../../compartido/validacion/comunes.js';
+import { MAX_INTEGRANTES_GRUPO } from '../helpers/limitesGrupo.js';
 
 const LIMITE_POR_DEFECTO = 50;
 const LIMITE_MAXIMO = 100;
-const MAX_INTEGRANTES_GRUPO = 50;
 const MAX_MIEMBROS_INVITADOS = MAX_INTEGRANTES_GRUPO - 1; // el creador ocupa un lugar
 
 const MIN_NOMBRE_GRUPO = 3;

@@ -7,7 +7,7 @@ import GrupoRepository from '../repositories/grupoRepository.js';
 import grupoService from './grupoService.js';
 import perfilService from '../../perfil/services/perfilService.js';
 import { ROL_ADMIN } from '../helpers/rolesGrupo.js';
-import { mismoPerfil } from '../../amistad/helpers/relacionAmistad.js';
+import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
 
 const grupoAdminRepository = new GrupoAdminRepository();
 const grupoRepository = new GrupoRepository();
@@ -59,7 +59,10 @@ class GrupoAdminService {
         if (!esAdmin && (await grupoRepository.filtrarExpulsados(grupoId, miembroIds)).length > 0) {
             throw new Error("Solo un admin puede volver a agregar a esa persona");
         }
-        await grupoAdminRepository.agregarMiembros(grupoId, miembroIds);
+        const { lleno } = await grupoAdminRepository.agregarMiembros(grupoId, miembroIds);
+        if (lleno) {
+            throw new Error("El grupo está lleno");
+        }
         return grupoService.obtenerGrupo(authId, perfilId, grupoId);
     }
 

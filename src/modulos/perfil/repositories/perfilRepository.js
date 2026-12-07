@@ -1,7 +1,7 @@
 import { pool } from '../../../database/db.js';
 import { enTransaccion } from '../../../database/enTransaccion.js';
 import { limpiarDatosDePerfiles } from '../transacciones/limpiezaPerfiles.js';
-import Perfil from '../entidades/Perfiles.js';
+import Perfil from '../entidades/Perfil.js';
 import { manejarErrorDB } from '../../../compartido/errores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../../../compartido/errores/mensajesErrorDB.js';
 

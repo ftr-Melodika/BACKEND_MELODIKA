@@ -2,7 +2,8 @@ import AmistadRepository from '../repositories/amistadRepository.js';
 import { cursoService } from '../../curso/services/cursoService.js';
 import perfilService from '../../perfil/services/perfilService.js';
 import invitacionAmistadService from './invitacionAmistadService.js';
-import { mismoPerfil, describirRelacion, ESTADO_ACEPTADA, ESTADO_RECHAZADA, RELACION_AMIGOS } from '../helpers/relacionAmistad.js';
+import { describirRelacion, ESTADO_ACEPTADA, ESTADO_RECHAZADA, RELACION_AMIGOS } from '../helpers/relacionAmistad.js';
+import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
 
 const amistadRepository = new AmistadRepository();
 

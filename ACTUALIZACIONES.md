@@ -2,6 +2,14 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-07 13:54 · Tope de 50 por grupo y orden (rama `pendientes-grupos-y-orden`)
+- `POST .../grupos/:grupoId/miembros`: el tope de 50 ahora cuenta el total del grupo, no cada tanda. Si no entran todos, responde 409 y no agrega a nadie.
+- Los grupos que ya pasaban de 50 no pierden gente, pero no suman nueva.
+- `Perfiles.js` ahora es `Perfil.js` y `mismoPerfil` está en `src/compartido/`.
+- `docs/legal/`: lugar para la política de privacidad y las condiciones de uso, sin redactar.
+- Temario: tildado lo que ya está en el código.
+- Sin migraciones. Frontend: mostrar el mensaje del 409 y sumar un botón directo "Agregar amigos" en la pestaña Miembros del chat.
+
 ## 2026-12-07 00:51 · Código organizado por módulo (sin cambios de comportamiento)
 - `src/modulos/<modulo>/` junta todo lo de cada tema, separado en `controllers/`, `services/`, `repositories/` (y `validadores/`, `errores/`, etc. donde hace falta): `cuenta`, `perfil`, `amistad`, `grupo`, `ranking`, `curso`, `cancion`.
 - Lo que usan todos está en `src/compartido/`. `src/database/` y `src/index.js` no se movieron.
@@ -15,7 +23,7 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 - Al eliminar cuenta o perfil, sus mensajes de grupo (también las invitaciones a ranking) quedan sin texto y sin autor; el texto se borra de la base.
 - Cada mensaje y cada `ultimoMensaje` suman `eliminado` (`true`/`false`). Si es `true`: `contenido` vacío y `remitente` / `remitenteNombre` en null. `tipo` no cambia.
 - Los cursores `antes`/`despues` siguen funcionando.
-- Sin migraciones. El frontend lo muestra como "Mensaje eliminado" (rama `mensajes-eliminados`).
+- Sin migraciones. El frontend lo muestra como "Usuario eliminado" y "Mensaje eliminado" (ya está en su `main`).
 
 ## 2026-12-06 18:17 · Eliminar perfil borra de verdad
 - `DELETE /api/perfiles/:id` ya no desactiva el perfil: lo borra con su progreso, amistades, favoritas y mensajes. No se puede deshacer y su username queda libre.
@@ -29,8 +37,8 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 - Rankings: igual que al salir de un grupo, pasan a otro participante o se borran si no queda nadie.
 - Todo va en una transacción y el token usado deja de aceptarse al instante.
 - Sin cambios en rutas ni respuestas. Sin migraciones. Sin cambios en el frontend.
-- Reglas decididas: un grupo sin integrantes se conserva oculto (la rama local `fix-grupos-huerfanos` no se integra). Cuando existan las denuncias, se guarda una copia anónima del mensaje denunciado por un tiempo limitado (falta definir cuánto) y se avisa en la app y en la política de privacidad.
-- Falta: que "Eliminar perfil" también borre sus datos y mensajes (tarea aparte), y la página web para pedir el borrado que exige Google Play.
+- Reglas decididas: un grupo sin integrantes se conserva oculto (la rama local `fix-grupos-huerfanos` no se integra). Cuando existan las denuncias, se guarda una copia anónima del mensaje denunciado por 90 días y se avisa en la app y en la política de privacidad.
+- Falta: la página web para pedir el borrado que exige Google Play.
 
 ## 2026-12-03 · El único admin no puede salir
 - `DELETE .../salir` responde 409 ("designá otro admin antes de salir") si sos el único admin y quedan integrantes. Si estás solo, podés salir.
@@ -107,7 +115,12 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 - Rutas, campos y respuestas de éxito sin cambios. Sin migraciones.
 
 ## Pendiente
-- El tope de 50 integrantes se controla al crear y por cada tanda que se agrega, no sobre el total.
-- Orden de carpetas: renombrar `src/modulos/perfil/entidades/Perfiles.js` a singular, como las demás entidades.
-- Orden de carpetas: mover `mismoPerfil` (módulo `amistad`, lo usan también `grupo` y `ranking`) a `src/compartido/`.
-- Orden de carpetas: vigilar las dependencias entre módulos para que no terminen en círculo a medida que la app crezca.
+- Denunciar mensajes y personas, y bloquear cuentas (próxima rama).
+- Página web para borrar la cuenta sin la app y borrado automático de los mails de denuncias (rama siguiente).
+- Denunciar grupos (nombre, foto, descripción): para después.
+- Redactar `docs/legal/` antes de publicar.
+- Si se suman mensajes sin texto (foto, audio), cambiar cómo se detecta un mensaje eliminado: hoy es "contenido vacío" (`grupo/helpers/mensajeEliminado.js`).
+- Vigilar las dependencias entre módulos para que no terminen en círculo a medida que la app crezca.
+- Confirmar de oído: tempos de Horse With No Name, Será, El fantasma y Cuando no estás, y compases de When I Was Your Man.
+- Probar los mensajes eliminados con dos celulares.
+- Confirmar el backend publicado (`https://api.melodika.app`).

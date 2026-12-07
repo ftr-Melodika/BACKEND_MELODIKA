@@ -2,7 +2,7 @@ import status from 'http-status-codes';
 import RankingRepository from '../repositories/rankingRepository.js';
 import perfilService from '../../perfil/services/perfilService.js';
 import grupoService from '../../grupo/services/grupoService.js';
-import { mismoPerfil } from '../../amistad/helpers/relacionAmistad.js';
+import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
 
 const rankingRepository = new RankingRepository();
 

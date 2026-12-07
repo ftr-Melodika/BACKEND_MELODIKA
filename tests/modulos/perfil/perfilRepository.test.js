@@ -9,7 +9,7 @@ const conectarOriginal = pool.connect;
 pool.connect = async () => { const c = await conectarOriginal(); c.release = () => { liberados++; }; return c; };
 
 const { default: PerfilRepository, DIAS_MAXIMOS_SIN_PRACTICAR, SQL_RACHA_VIGENTE } = await import('../../../src/modulos/perfil/repositories/perfilRepository.js');
-const { default: Perfil } = await import('../../../src/modulos/perfil/entidades/Perfiles.js');
+const { default: Perfil } = await import('../../../src/modulos/perfil/entidades/Perfil.js');
 const { MENSAJES_ERROR_DB } = await import('../../../src/compartido/errores/mensajesErrorDB.js');
 
 const repo = new PerfilRepository();

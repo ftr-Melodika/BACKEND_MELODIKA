@@ -1,6 +1,7 @@
 import status from "http-status-codes";
 import validadores from "../../../compartido/validacion/validadores.js";
 import { traducirErrorDB, traducirErrorAccesoPerfil, traducirErrorMembresiaGrupo } from "../../../compartido/errores/erroresComunes.js";
+import { MAX_INTEGRANTES_GRUPO } from "../helpers/limitesGrupo.js";
 
 export function mapGrupoError(error) {
     // 23503: el perfil o el grupo indicado ya no existe
@@ -56,6 +57,10 @@ export function mapGrupoError(error) {
         case "Solo un admin puede volver a agregar a esa persona":
             mensajeUsuario = "A esa persona la sacaron del grupo: solo un admin puede volver a agregarla.";
             codigoEstado = status.FORBIDDEN;
+            break;
+        case "El grupo está lleno":
+            mensajeUsuario = `No entran todos: un grupo puede tener hasta ${MAX_INTEGRANTES_GRUPO} integrantes.`;
+            codigoEstado = status.CONFLICT;
             break;
         case "Sos el único admin del grupo":
             mensajeUsuario = "Sos el único admin del grupo: designá otro admin antes de salir.";

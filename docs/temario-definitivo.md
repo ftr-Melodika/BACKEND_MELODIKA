@@ -1603,32 +1603,32 @@ Elegir el formato (video propio, video de terceros, texto en la app o una mezcla
 
 - [ ] **Afinar al empezar una clase:** si hace rato que el alumno no afina, la app le ofrece afinar antes de la clase. Se puede saltear.
 - [ ] **Recordatorio al abrir la app:** cada vez que el usuario abre la app, le recuerda afinar, con la opción de saltear.
-- [ ] **Saltear la afinación:** el botón aparece a los 3 minutos y avisa que las próximas clases necesitan la guitarra afinada (clase 1.1).
+- [x] **Saltear la afinación:** el botón aparece a los 3 minutos y avisa que las próximas clases necesitan la guitarra afinada (clase 1.1).
 - [ ] **Extra · Medir todos los golpes del rasgueo** (clase 8.5 y las que vengan): hoy, en la fase «tocar», la app evalúa solo el primer golpe de cada acorde y los demás son guía. Habría que juntar la detección de acordes con la de ritmo para medir cada golpe.
 
 ### Cambios en la app que pide el temario
 
-Se programan más adelante, antes de pasar los cursos al código.
+Lo tildado ya está en el código (revisado el 7 de diciembre de 2026, sin probar en el celular); su texto describe cómo era antes del cambio. Los tempos y compases de las canciones todavía se confirman con la grabación.
 
-- [ ] **Notas al azar** (clases 1.3, 2.3, 3.2 y 4.2; ya existe en el código): tipo de práctica nuevo. El curso indica cantidad de notas, cuerdas, trastes y dedo; la app arma notas distintas cada vez que se entra.
-- [ ] **Varias consignas en una clase** (clase 1.2 y muchas más; ya existe en el código): hoy cada clase tiene una sola práctica.
-- [ ] **Afinación con tolerancia de 10 cents** (clase 1.1): ya se puede configurar por clase; solo hay que cargarlo.
-- [ ] **Cargar *Será* en el catálogo** (curso 7): estribillo en La – Mim, sin letra.
-- [ ] **Selector x0.5 en las notas a tiempo** (clases 5.3 y 5.4): hoy solo existe en las canciones.
-- [ ] **Cargar *El fantasma* (Árbol) en el catálogo** (curso 9): versión simplificada, ciclo Sol · Re · Mim · Do, un golpe por compás, a la velocidad original (a medir con la grabación).
-- [ ] **Sumar Fa7M a las formas de acordes de la app** (curso 10): hoy la app dibuja y detecta Rem, pero no Fa7M (x · x · 3 · 2 · 1 · 0, dedos 3, 2 y 1).
-- [ ] **Cargar *When I Was Your Man* (Bruno Mars) en el catálogo** (curso 10): estrofa Lam · Do · Rem · Sol · Do y estribillo Fa7M · Sol · Do, sin el pre-estribillo. Do mayor, 4/4, 73 BPM. Compases por acorde, a medir con la grabación.
-- [ ] ***Flaca* con un golpe por compás** (curso 11): el catálogo la tiene con rasgueo D-DU-UDU. La clase 11.6 la necesita con un golpe por compás, sin cambiar la versión del catálogo (por ejemplo, un rasgueo propio de la clase).
-- [ ] **Cargar *Cuando no estás* (Calamaro) en el catálogo** (curso 11): estrofa Do · Lam / Do · Lam · Rem · Sol / Do · Mi7 · Lam · Fa7M y estribillo Do · Mi7 · Fa7M · Sol, un golpe por compás. Tempo y compases por acorde, a medir con la grabación.
+- [x] **Notas al azar** (clases 1.3, 2.3, 3.2 y 4.2; ya existe en el código): tipo de práctica nuevo. El curso indica cantidad de notas, cuerdas, trastes y dedo; la app arma notas distintas cada vez que se entra.
+- [x] **Varias consignas en una clase** (clase 1.2 y muchas más; ya existe en el código): hoy cada clase tiene una sola práctica.
+- [x] **Afinación con tolerancia de 10 cents** (clase 1.1): ya se puede configurar por clase; solo hay que cargarlo.
+- [x] **Cargar *Será* en el catálogo** (curso 7): estribillo en La – Mim, sin letra.
+- [x] **Selector x0.5 en las notas a tiempo** (clases 5.3 y 5.4): hoy solo existe en las canciones.
+- [x] **Cargar *El fantasma* (Árbol) en el catálogo** (curso 9): versión simplificada, ciclo Sol · Re · Mim · Do, un golpe por compás, a la velocidad original (a medir con la grabación).
+- [x] **Sumar Fa7M a las formas de acordes de la app** (curso 10): hoy la app dibuja y detecta Rem, pero no Fa7M (x · x · 3 · 2 · 1 · 0, dedos 3, 2 y 1).
+- [x] **Cargar *When I Was Your Man* (Bruno Mars) en el catálogo** (curso 10): estrofa Lam · Do · Rem · Sol · Do y estribillo Fa7M · Sol · Do, sin el pre-estribillo. Do mayor, 4/4, 73 BPM. Compases por acorde, a medir con la grabación.
+- [x] ***Flaca* con un golpe por compás** (curso 11): el catálogo la tiene con rasgueo D-DU-UDU. La clase 11.6 la necesita con un golpe por compás, sin cambiar la versión del catálogo (por ejemplo, un rasgueo propio de la clase).
+- [x] **Cargar *Cuando no estás* (Calamaro) en el catálogo** (curso 11): estrofa Do · Lam / Do · Lam · Rem · Sol / Do · Mi7 · Lam · Fa7M y estribillo Do · Mi7 · Fa7M · Sol, un golpe por compás. Tempo y compases por acorde, a medir con la grabación.
 - [ ] **Clase de solo video** (clases 12.1 y 13.1): una clase que es solo un video, sin práctica, y se aprueba al verlo. Hoy cada clase tiene una práctica que la app mide.
-- [ ] **Dirección de cada golpe en el ejercicio de ritmo** (clase 12.4): hoy la flecha sale de la posición (↓ en los números, ↑ en las «y»). El patrón D-D-UUDD tiene ↑ en el 3 y ↓ en la «y» del 4, así que la práctica tiene que poder indicar la dirección de cada golpe.
-- [ ] ***Flaca* con el fogonero** (clase 12.5): la clase la necesita con D-DU-UD- en vez del D-DU-UDU del catálogo, igual que la 11.6 la necesita con un golpe por compás. Un rasgueo propio de la clase, sin cambiar la versión del catálogo.
-- [ ] **Botón «No me sale»** (curso 13): en cada clase, un botón que abre un aviso (no pasa nada, lleva tiempo, volvé otro día) y lleva a la 13.6 sin aprobar la clase actual.
-- [ ] **Clase que usa el Fa más difícil aprobado** (clase 13.6): los cambios se practican con la forma del último Fa que el alumno aprobó (Fa7M, Fa en 1 y 2, Fa con bajo en la 5 o Fa completo). Hoy cada clase tiene una forma fija.
-- [ ] **Notas al azar con cuerdas al aire** (clase 1.3 nueva): hoy `armarNotasAlAzar` (`src/utils/consignas.js`) solo acepta trastes del 1 al 24. Tiene que aceptar el traste 0.
-- [ ] **Notas al azar repartidas por cuerda** (clase 1.3 nueva): hoy las veces se reparten por traste y la cuerda sale al azar, así que alguna puede no salir nunca. Hace falta poder pedir que cada cuerda salga la misma cantidad de veces (por ejemplo, `vecesPorCuerda: 2`).
-- [ ] **x0.5 no aprueba la clase:** se puede practicar a x0.5, pero la clase se aprueba solo a velocidad original.
-- [ ] **Las clases a tiempo arrancan directo a tiempo** (clases 5.3 y 5.4, y todo riff a tiempo): hoy un riff con tempo primero hace tocar las notas una por una y después a tempo. Hay que sacar ese primer paso (y el aviso «Primero las notas una por una…» y la instrucción «Primero nota por nota; después a tempo»). Las canciones (7.2 y 8.5) ya arrancan directo.
+- [x] **Dirección de cada golpe en el ejercicio de ritmo** (clase 12.4): hoy la flecha sale de la posición (↓ en los números, ↑ en las «y»). El patrón D-D-UUDD tiene ↑ en el 3 y ↓ en la «y» del 4, así que la práctica tiene que poder indicar la dirección de cada golpe.
+- [x] ***Flaca* con el fogonero** (clase 12.5): la clase la necesita con D-DU-UD- en vez del D-DU-UDU del catálogo, igual que la 11.6 la necesita con un golpe por compás. Un rasgueo propio de la clase, sin cambiar la versión del catálogo.
+- [x] **Botón «No me sale»** (curso 13): en cada clase, un botón que abre un aviso (no pasa nada, lleva tiempo, volvé otro día) y lleva a la 13.6 sin aprobar la clase actual.
+- [x] **Clase que usa el Fa más difícil aprobado** (clase 13.6): los cambios se practican con la forma del último Fa que el alumno aprobó (Fa7M, Fa en 1 y 2, Fa con bajo en la 5 o Fa completo). Hoy cada clase tiene una forma fija.
+- [x] **Notas al azar con cuerdas al aire** (clase 1.3 nueva): hoy `armarNotasAlAzar` (`src/utils/consignas.js`) solo acepta trastes del 1 al 24. Tiene que aceptar el traste 0.
+- [x] **Notas al azar repartidas por cuerda** (clase 1.3 nueva): hoy las veces se reparten por traste y la cuerda sale al azar, así que alguna puede no salir nunca. Hace falta poder pedir que cada cuerda salga la misma cantidad de veces (por ejemplo, `vecesPorCuerda: 2`).
+- [x] **x0.5 no aprueba la clase:** se puede practicar a x0.5, pero la clase se aprueba solo a velocidad original.
+- [x] **Las clases a tiempo arrancan directo a tiempo** (clases 5.3 y 5.4, y todo riff a tiempo): hoy un riff con tempo primero hace tocar las notas una por una y después a tempo. Hay que sacar ese primer paso (y el aviso «Primero las notas una por una…» y la instrucción «Primero nota por nota; después a tempo»). Las canciones (7.2 y 8.5) ya arrancan directo.
 
 ## Cursos que salieron
 

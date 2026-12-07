@@ -13,6 +13,7 @@ mock.module(url('modulos/grupo/repositories/grupoRepository.js'), { defaultExpor
 mock.module(url('modulos/grupo/services/grupoService.js'), { defaultExport: grupoServiceFalso });
 mock.module(url('modulos/perfil/services/perfilService.js'), { defaultExport: perfilServiceFalso });
 
+const { mapGrupoError } = await import(url('modulos/grupo/errores/grupoErrores.js'));
 const { default: servicio } = await import(url('modulos/grupo/services/grupoAdminService.js'));
 
 // CREADOR y ADMIN son admins, MIEMBRO es miembro común
@@ -30,7 +31,7 @@ beforeEach(() => {
     grupoServiceFalso.obtenerGrupo = async () => 'detalle';
     repoFalso.obtenerMiembro = async (g, p) => (roles[p] ? { rol: roles[p] } : null);
     for (const accion of ['hacerAdmin', 'quitarAdmin', 'expulsar', 'agregarMiembros', 'editar', 'cambiarPermisos']) {
-        repoFalso[accion] = async (...a) => { escrituras.push([accion, ...a]); };
+        repoFalso[accion] = async (...a) => { escrituras.push([accion, ...a]); return {}; };
     }
 });
 
@@ -96,6 +97,16 @@ test('permisos: solo un admin los cambia, aunque el grupo deje editar a todos', 
     await rechaza(servicio.cambiarPermisos('a', 'MIEMBRO', 'G', { todosAgregan: true }), 'Solo un admin del grupo puede hacer esto');
     await servicio.cambiarPermisos('a', 'ADMIN', 'G', { soloAdminsEnvian: true });
     assert.deepEqual(escrituras, [['cambiarPermisos', 'G', { soloAdminsEnvian: true }]]);
+});
+
+test('agregar: si no entran todos, avisa que el grupo está lleno (409)', async () => {
+    repoFalso.agregarMiembros = async () => ({ lleno: true });
+    await assert.rejects(servicio.agregarMiembros('a', 'ADMIN', 'G', ['X']), (error) => {
+        assert.equal(error.message, 'El grupo está lleno');
+        assert.equal(mapGrupoError(error).codigoEstado, 409);
+        assert.match(mapGrupoError(error).mensajeUsuario, /hasta 50 integrantes/);
+        return true;
+    });
 });
 
 test('agregar: solo amigos', async () => {

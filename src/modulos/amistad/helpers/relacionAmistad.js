@@ -1,3 +1,5 @@
+import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
+
 // Estados de una amistad guardados en la base
 export const ESTADO_ACEPTADA = 'aceptada';
 export const ESTADO_RECHAZADA = 'rechazada';
@@ -5,8 +7,6 @@ export const ESTADO_RECHAZADA = 'rechazada';
 // Estados de la relación entre dos perfiles que ve la app
 export const RELACION_NINGUNA = 'ninguna';
 export const RELACION_AMIGOS = 'amigos';
-
-export const mismoPerfil = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 // Una solicitud rechazada no se le informa al emisor: para ambos cuenta como "ninguna".
 export function describirRelacion(amistad, perfilId) {
