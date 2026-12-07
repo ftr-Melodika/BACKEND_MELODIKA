@@ -2,6 +2,7 @@
 // Se llama antes de borrarlos, dentro de la misma transacción (`client`).
 import { retirarDeRanking } from '../../ranking/transacciones/retiroRanking.js';
 import { anonimizarDenuncias } from '../../moderacion/transacciones/anonimizarDenuncias.js';
+import { heredarAdmin } from '../../grupo/transacciones/heredarAdmin.js';
 import { CONTENIDO_MENSAJE_ELIMINADO } from '../../grupo/helpers/mensajeEliminado.js';
 
 // Igual que al salir de un grupo: el ranking pasa a otra persona o, si no queda nadie, se borra.
@@ -27,6 +28,7 @@ async function vaciarMensajes(client, perfilIds) {
 }
 
 export async function limpiarDatosDePerfiles(client, perfilIds) {
+    await heredarAdmin(client, perfilIds);
     await retirarDeSusRankings(client, perfilIds);
     await vaciarMensajes(client, perfilIds);
     await anonimizarDenuncias(client, perfilIds);

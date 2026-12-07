@@ -2,6 +2,13 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-07 15:03 · El grupo no queda sin admin (rama `pendientes-lanzamiento`)
+- Si el único admin elimina su cuenta o su perfil, pasa a ser admin el integrante más antiguo.
+- Migración `019_fecha_ingreso_grupo.sql` aplicada (agrega `chat_participantes.created_at`).
+- Quienes ya estaban en un grupo quedan con la misma fecha: entre ellos se elige uno cualquiera.
+- Los grupos que ya estaban sin admin no cambian.
+- Sin cambios en rutas ni respuestas. Frontend: nada.
+
 ## 2026-12-07 14:27 · Eliminar la cuenta desde la web (rama `pendientes-lanzamiento`)
 - Página pública `GET /eliminar-cuenta`: se escribe el email, llega un enlace y se confirma con un botón. Sirve también para cuentas de Google.
 - Rutas nuevas: `POST /api/cuentas/eliminacion/solicitar` (`{ email }`, responde igual exista o no la cuenta) y `POST /api/cuentas/eliminacion/confirmar` (`{ tokenHash }`).

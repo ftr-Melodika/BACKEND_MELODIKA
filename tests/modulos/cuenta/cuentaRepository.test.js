@@ -65,7 +65,7 @@ describe('CuentaRepository.eliminarPorAuthId', () => {
     });
     test('incluye los perfiles dados de baja', async () => {
         await repo.eliminarPorAuthId('u1');
-        assert.ok(sqls().every(sql => !/activo/.test(sql)));
+        assert.doesNotMatch(sqls()[posicion(/SELECT p\.id FROM perfiles/)], /activo/);
     });
     test('retira a cada perfil del ranking de sus grupos antes de borrar el usuario', async () => {
         conParticipaciones([{ chat_id: 'g1', perfil_id: 'p1' }, { chat_id: 'g2', perfil_id: 'p2' }]);
@@ -74,6 +74,14 @@ describe('CuentaRepository.eliminarPorAuthId', () => {
         const retiros = pool.llamadas.filter(l => /DELETE FROM ranking_participantes/.test(l.sql));
         assert.deepEqual(retiros.map(l => l.params), [['g1', 'p1'], ['g2', 'p2']]);
         assert.ok(posicion(/DELETE FROM grupo_rankings/) < posicion(/DELETE FROM auth\.users/));
+    });
+    test('antes de borrar, bloquea sus grupos y les deja otro admin', async () => {
+        conPerfiles('p1', 'p2');
+        await repo.eliminarPorAuthId('u1');
+        const bloqueo = posicion(/FROM chats[\s\S]*FOR NO KEY UPDATE/);
+        const herencia = posicion(/UPDATE chat_participantes cp\s+SET rol = 'admin'/);
+        assert.ok(bloqueo > 0 && bloqueo < herencia && herencia < posicion(/DELETE FROM auth\.users/));
+        assert.deepEqual(pool.llamadas[herencia].params, [['p1', 'p2']]);
     });
     test('no borra los grupos, aunque queden vacíos', async () => {
         conParticipaciones([{ chat_id: 'g1', perfil_id: 'p1' }]);
