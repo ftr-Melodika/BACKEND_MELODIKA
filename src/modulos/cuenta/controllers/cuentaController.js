@@ -9,6 +9,8 @@ import validarCambioPassword from "../validadores/validarCambioPassword.js";
 import validarDatosRecuperarPassword from "../validadores/validarDatosRecuperarPassword.js";
 import validarDatosRestablecerPassword from "../validadores/validarDatosRestablecerPassword.js";
 import validarDatosConfirmarEmail from "../validadores/validarDatosConfirmarEmail.js";
+import validarDatosConfirmarEliminacion from "../validadores/validarDatosConfirmarEliminacion.js";
+import { limitarPedidos } from "../../../compartido/middlewares/limitarPedidos.js";
 import verificarToken, { olvidarToken } from "../../../compartido/middlewares/authMiddleware.js";
 import { catchAsync } from "../../../compartido/catchAsync.js";
 
@@ -19,6 +21,23 @@ const cuentaService = new CuentaService();
 const MENSAJE_RECUPERACION_PEDIDA = "Si hay una cuenta con ese email, te mandamos un enlace para cambiar la contraseña. Revisá también el spam.";
 
 const MENSAJE_REENVIO_PEDIDO = "Si hay una cuenta sin confirmar con ese email, te mandamos otro correo. Revisá también el spam.";
+
+const MENSAJE_ELIMINACION_PEDIDA = "Si hay una cuenta con ese email, te mandamos un enlace para eliminarla. Revisá también el spam.";
+
+// La página para eliminar la cuenta es pública y cada pedido gasta un correo del mismo cupo que usan el registro
+// y la recuperación de contraseña. Cuentan todos los emails, existan o no: el límite no revela nada.
+const UNA_HORA_MS = 60 * 60 * 1000;
+const limitarEliminacionPorEmail = limitarPedidos({
+    maximo: 3,
+    duracionMs: UNA_HORA_MS,
+    mensaje: "Ya pediste varios enlaces. Revisá tu correo o probá de nuevo en una hora.",
+    obtenerClave: (req) => req.body.email.trim().toLowerCase(),
+});
+const limitarEliminacionEnTotal = limitarPedidos({
+    maximo: 20,
+    duracionMs: UNA_HORA_MS,
+    mensaje: "Estamos recibiendo muchos pedidos. Probá de nuevo en una hora.",
+});
 
 router.get("/", verificarToken,catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cuentas']
@@ -154,6 +173,40 @@ router.post("/email/confirmar", validarDatosConfirmarEmail, catchAsync(async (re
     res.status(status.OK).json({
         success: true,
         message: "Correo confirmado correctamente.",
+        data: null
+    });
+}));
+
+// Sin verificarToken: es para quien ya no tiene la app
+router.post("/eliminacion/solicitar", validarDatosRecuperarPassword, limitarEliminacionPorEmail, limitarEliminacionEnTotal, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Pedir el correo para eliminar la cuenta desde la web (responde igual exista o no la cuenta)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { type: "object", properties: { email: { type: "string" } } } } }
+       } */
+    await cuentaService.solicitarEliminacion(req.body.email.trim());
+
+    res.status(status.OK).json({
+        success: true,
+        message: MENSAJE_ELIMINACION_PEDIDA,
+        data: null
+    });
+}));
+
+// La usa la página /eliminar-cuenta: lo que autoriza es el código del correo, no una sesión
+router.post("/eliminacion/confirmar", validarDatosConfirmarEliminacion, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Eliminar la cuenta con el código del correo (no se puede deshacer)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { type: "object", properties: { tokenHash: { type: "string" } } } } }
+       } */
+    await cuentaService.confirmarEliminacion(req.body.tokenHash.trim());
+
+    res.status(status.OK).json({
+        success: true,
+        message: "Cuenta eliminada correctamente.",
         data: null
     });
 }));

@@ -1,4 +1,4 @@
-import { mapLoginError, mapRegisterError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRecuperarPasswordError, mapRestablecerPasswordError, mapConfirmarEmailError } from "../../modulos/cuenta/errores/cuentaErrores.js";
+import { mapLoginError, mapRegisterError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRecuperarPasswordError, mapRestablecerPasswordError, mapConfirmarEmailError, mapConfirmarEliminacionError } from "../../modulos/cuenta/errores/cuentaErrores.js";
 import { mapCursoError } from "../../modulos/curso/errores/cursoErrores.js";
 import { mapPerfilError } from "../../modulos/perfil/errores/perfilErrores.js";
 import { mapAmistadError } from "../../modulos/amistad/errores/amistadErrores.js";
@@ -27,6 +27,8 @@ const resolveErrorMapper = (req) => {
     // Mismo caso que pedir la recuperación: solo falla si no se pudo mandar el correo
     if (path.startsWith("/api/cuentas/email/reenviar")) return mapRecuperarPasswordError;
     if (path.startsWith("/api/cuentas/email/confirmar")) return mapConfirmarEmailError;
+    if (path.startsWith("/api/cuentas/eliminacion/solicitar")) return mapRecuperarPasswordError;
+    if (path.startsWith("/api/cuentas/eliminacion/confirmar")) return mapConfirmarEliminacionError;
     if (req.method === "PUT" &&path.startsWith("/api/cuentas/yo/password")) return mapCambiarPasswordError;
     if (req.method === "DELETE" && path.startsWith("/api/cuentas/yo")) return mapEliminarCuentaError;
     if (path.includes("/api/cursos")) return mapCursoError;

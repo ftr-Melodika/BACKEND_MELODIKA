@@ -57,4 +57,16 @@ UPDATE denuncias SET estado = 'revisada' WHERE id = 'NUMERO';
 
 - Las denuncias se borran solas a los 90 días, revisadas o no.
 - Si la persona denunciada elimina su perfil o su cuenta, la denuncia queda anónima.
-- Los mails todavía no se borran solos: falta el script (ver Pendiente en `ACTUALIZACIONES.md`).
+- Los mails se borran solos a los 90 días, **una vez activado el script** de abajo.
+
+## Activar el borrado de los mails (una sola vez)
+
+1. Entrar a https://script.google.com con la cuenta de Gmail que recibe los avisos y crear un **Proyecto nuevo**.
+2. Borrar lo que trae y pegar todo el contenido de `docs/borrar-mails-denuncias.gs`. Guardar.
+3. Arriba, elegir la función `activar` y tocar **Ejecutar**.
+4. Google pide permiso para usar Gmail. Como el script es propio, avisa que no está verificado: **Configuración avanzada** > **Ir al proyecto** > **Permitir**.
+5. En **Activadores** (el reloj de la izquierda) tiene que aparecer `borrarMailsDeDenuncias`, una vez por día.
+
+Manda a la papelera los avisos de más de 59 días, y Gmail vacía la papelera a los 30. Solo toca mails con «[Melodika] Denuncia» en el asunto.
+
+Si `MAIL_DESTINO` es otra casilla, activarlo en las dos: en la que manda queda una copia en Enviados. No borra copias reenviadas a otras personas.

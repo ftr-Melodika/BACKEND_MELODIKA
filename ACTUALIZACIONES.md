@@ -2,6 +2,13 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-07 14:27 · Eliminar la cuenta desde la web (rama `pendientes-lanzamiento`)
+- Página pública `GET /eliminar-cuenta`: se escribe el email, llega un enlace y se confirma con un botón. Sirve también para cuentas de Google.
+- Rutas nuevas: `POST /api/cuentas/eliminacion/solicitar` (`{ email }`, responde igual exista o no la cuenta) y `POST /api/cuentas/eliminacion/confirmar` (`{ tokenHash }`).
+- Límite: 3 pedidos por hora por email y 20 en total (429). Está en `compartido/middlewares/limitarPedidos.js`.
+- `docs/borrar-mails-denuncias.gs`: script de Gmail que borra los avisos de denuncias a los 90 días. Cómo activarlo: `docs/moderacion.md`.
+- Sin migraciones. Requiere la plantilla Magic Link en Supabase (`docs/despliegue.md`). `DELETE /api/cuentas/yo` no cambia. Frontend: nada obligatorio.
+
 ## 2026-12-07 14:09 · Denunciar y bloquear (rama `pendientes-lanzamiento`)
 - Migración `018_denuncias_bloqueos.sql` aplicada. Solo agrega las tablas `bloqueos` y `denuncias`.
 - Denunciar: `POST /api/perfiles/:id/grupos/:grupoId/mensajes/:mensajeId/denuncia` y `POST /api/perfiles/:id/denuncias/:otroId`, con `{ motivo, detalle }`. Motivos: spam, acoso, odio, sexual, violencia, otro. Repetida: 409. Más de 20 por día: 429.
@@ -125,7 +132,8 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
 ## Pendiente
 - Probar denunciar y bloquear con dos cuentas reales.
-- Página web para borrar la cuenta sin la app y borrado automático de los mails de denuncias (misma rama).
+- Eliminar la cuenta desde la web: configurar la plantilla Magic Link, probar con cuentas reales y cargar la dirección en Play Console (`docs/despliegue.md`).
+- Activar el script que borra los mails de denuncias (`docs/moderacion.md`).
 - Denunciar grupos (nombre, foto, descripción): para después.
 - Redactar `docs/legal/` antes de publicar.
 - Si se suman mensajes sin texto (foto, audio), cambiar cómo se detecta un mensaje eliminado: hoy es "contenido vacío" (`grupo/helpers/mensajeEliminado.js`).

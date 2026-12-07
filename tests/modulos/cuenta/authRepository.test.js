@@ -12,6 +12,7 @@ const crearCliente = () => ({
         setSession: async (a) => { llamadas.push(['setSession', a]); return respuesta.ok ?? { error: null }; },
         signOut: async (a) => { llamadas.push(['signOut', a]); return { error: null }; },
         resetPasswordForEmail: async (a) => { llamadas.push(['reset', a]); return respuesta; },
+        signInWithOtp: async (a) => { llamadas.push(['signInWithOtp', a]); return respuesta; },
         verifyOtp: async (a) => { llamadas.push(['verifyOtp', a]); return respuesta; },
     },
 });
@@ -91,6 +92,16 @@ test('verificarCodigoRecuperacion canjea el código como tipo recovery', async (
     llamadas.length = 0;
     await repo.verificarCodigoRecuperacion(repo.crearCliente(), 'H');
     assert.deepEqual(llamadas[0], ['verifyOtp', { token_hash: 'H', type: 'recovery' }]);
+});
+
+test('eliminar desde la web: el enlace no crea cuentas y el código se canjea como email', async () => {
+    llamadas.length = 0;
+    await repo.enviarEnlaceEliminacion('a@a.com');
+    await repo.verificarCodigoEliminacion(repo.crearCliente(), 'H');
+    assert.deepEqual(llamadas, [
+        ['signInWithOtp', { email: 'a@a.com', options: { shouldCreateUser: false } }],
+        ['verifyOtp', { token_hash: 'H', type: 'email' }],
+    ]);
 });
 
 test('cerrarTodasLasSesiones usa scope global', async () => {

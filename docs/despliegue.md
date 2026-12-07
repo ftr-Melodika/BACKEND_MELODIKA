@@ -119,6 +119,40 @@ Las cuentas creadas antes de activarlo ya figuran confirmadas y siguen entrando.
 
 Para probar con el backend local, cambiar en la plantilla `https://api.melodika.app` por `http://localhost:3000` y volver a poner la dirección publicada al terminar. Como el interruptor es de todo el proyecto, mientras esté activado la app publicada también exige confirmación.
 
+## Eliminar la cuenta desde la web (Supabase + Google Play)
+
+La página es `https://api.melodika.app/eliminar-cuenta`. Usa el mismo SMTP de Resend. No hay variables nuevas ni migraciones.
+
+1. **Supabase > Authentication > Email Templates > Magic Link** (hacerlo antes de publicar el backend):
+
+   Asunto: `Eliminar tu cuenta de Melodika`
+
+   ```html
+   <h2>Eliminar tu cuenta de Melodika</h2>
+   <p>Recibimos un pedido para eliminar tu cuenta. Si fuiste vos, abrí este enlace y confirmalo:</p>
+   <p><a href="https://api.melodika.app/eliminar-cuenta?token_hash={{ .TokenHash }}">Eliminar mi cuenta</a></p>
+   <p>No se puede deshacer. El enlace sirve una sola vez y vence después de un tiempo. Si no lo pediste, ignorá este correo: tu cuenta sigue igual.</p>
+   ```
+
+   El enlace tiene que usar `{{ .TokenHash }}`, no `{{ .ConfirmationURL }}`. Esta plantilla queda reservada para eliminar cuentas: no usar Magic Link para iniciar sesión.
+
+2. **Publicar el backend** (push a `main`) y abrir la página.
+3. **Google Play Console > Contenido de la app > Seguridad de los datos:** cargar la dirección de la página donde pide el enlace para eliminar la cuenta.
+
+Límite de pedidos: 3 por hora por email y 20 por hora en total, para no gastar el cupo de correos. Se cambia en `cuentaController.js`.
+
+### Prueba de punta a punta
+
+Con cuentas de prueba, porque se borran de verdad:
+
+1. Cuenta con contraseña: pedir el enlace, abrirlo y ver que abrirlo solo no borra nada. Tocar el botón: ya no se puede iniciar sesión.
+2. Abrir otra vez el mismo enlace y tocar el botón: dice que venció o ya se usó.
+3. Cuenta de Google: lo mismo.
+4. Cuenta sin confirmar: anotar qué correo llega (puede ser el de confirmar el registro).
+5. Email sin cuenta: el mensaje es el mismo y no llega nada.
+
+Para probar con el backend local, cambiar en la plantilla `https://api.melodika.app` por `http://localhost:3000` y volver a poner la dirección publicada al terminar.
+
 ## Después
 
 - Cada push a `main` se despliega solo. Si algo falla, Render > **Events** permite volver a la versión anterior con un clic.

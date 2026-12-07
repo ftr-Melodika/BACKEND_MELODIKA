@@ -2,7 +2,7 @@ import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as h from '../../_ayudas/appControlador.js';
 
-const servicio = h.servicioFalso(['login', 'refrescarSesion', 'cerrarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword', 'solicitarRecuperacionPassword', 'restablecerPassword']);
+const servicio = h.servicioFalso(['login', 'refrescarSesion', 'cerrarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword', 'solicitarEliminacion', 'confirmarEliminacion', 'solicitarRecuperacionPassword', 'restablecerPassword']);
 servicio.tieneContraseña = mock.fn(() => true);
 h.mockearModulo(mock, 'modulos/cuenta/services/cuentaService.js', { defaultExport: h.claseFalsa(servicio) });
 const supabaseFalso = h.mockearSupabase(mock);
@@ -257,6 +257,30 @@ test('POST /password/recuperar: sin conexión -> 503 con su mensaje', async () =
     const r = await app.pedir('POST', '/api/cuentas/password/recuperar', { token: null, body: { email: 'ana@correo.com' } });
     assert.equal(r.status, 503);
     assert.equal(r.json.message, 'No pudimos mandar el mail. Probá de nuevo en un rato.');
+});
+
+test('POST /eliminacion/solicitar: mensaje neutro; al cuarto pedido del mismo email -> 429', async () => {
+    const pedir = (email) => app.pedir('POST', '/api/cuentas/eliminacion/solicitar', { token: null, body: { email } });
+    assert.equal((await pedir('ana')).status, 400);
+    const r = await pedir(' ana@correo.com ');
+    assert.equal(r.status, 200);
+    assert.match(r.json.message, /^Si hay una cuenta con ese email/);
+    assert.deepEqual(llamada('solicitarEliminacion'), ['ana@correo.com']);
+    await pedir('ANA@correo.com');
+    await pedir('ana@correo.com');
+    assert.equal((await pedir('ana@correo.com')).status, 429);
+    assert.equal((await pedir('otra@correo.com')).status, 200);
+});
+
+test('POST /eliminacion/confirmar: con código borra; sin código -> 400; vencido -> su mensaje', async () => {
+    const pedir = (body) => app.pedir('POST', '/api/cuentas/eliminacion/confirmar', { token: null, body });
+    assert.equal((await pedir({})).status, 400);
+    assert.equal((await pedir({ tokenHash: ' H ' })).status, 200);
+    assert.deepEqual(llamada('confirmarEliminacion'), ['H']);
+    fallar('confirmarEliminacion', Object.assign(new Error('Enlace de eliminación inválido'), { status: 400 }));
+    const r = await pedir({ tokenHash: 'H' });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.message, 'El enlace venció o ya se usó. Pedí uno nuevo.');
 });
 
 const restablecerOk = { tokenHash: 'codigo', passwordNueva: 'Nueva1!' };

@@ -124,6 +124,22 @@ export function mapConfirmarEmailError(error) {
     return { codigoEstado, mensajeUsuario: "No pudimos confirmar tu correo. Probá de nuevo en un rato." };
 }
 
+export function mapConfirmarEliminacionError(error) {
+    const codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
+
+    if (error.message === "Enlace de eliminación inválido") {
+        return { codigoEstado, mensajeUsuario: "El enlace venció o ya se usó. Pedí uno nuevo." };
+    }
+    if (error.message === "Sin conexión con el servicio de cuentas") {
+        return { codigoEstado, mensajeUsuario: "No pudimos conectarnos. Probá de nuevo en un rato." };
+    }
+    if (codigoEstado === status.TOO_MANY_REQUESTS) {
+        return { codigoEstado, mensajeUsuario: "Demasiados intentos. Por favor, esperá unos minutos." };
+    }
+    // El código del correo puede haber quedado usado, así que hace falta uno nuevo
+    return { codigoEstado, mensajeUsuario: "No pudimos eliminar la cuenta. Pedí un enlace nuevo." };
+}
+
 export function mapRegisterError(error) {
     let codigoEstado = error.status || status.BAD_REQUEST;
     let mensajeUsuario;

@@ -177,6 +177,28 @@ class CuentaService {
         await cuentaRepository.eliminarPorAuthId(user.id);
     }
 
+    // Pide el correo para eliminar la cuenta desde la web. Como en la recuperación, no revela si la cuenta existe.
+    async solicitarEliminacion(email) {
+        const { error } = await authRepository.enviarEnlaceEliminacion(email);
+        if (!error) return;
+
+        if (sinConexion(error)) throw errorSinConexion();
+
+        // El usuario no se entera, así que queda anotado (sin el email)
+        console.warn(`Enlace para eliminar la cuenta no enviado: ${error.status} ${error.code ?? error.name}`);
+    }
+
+    // Elimina la cuenta dueña del código del correo. No pide contraseña: tener el código demuestra que el
+    // correo es suyo, y así sirve también para las cuentas de Google.
+    async confirmarEliminacion(tokenHash) {
+        const cliente = authRepository.crearCliente();
+
+        const { data, error } = await authRepository.verificarCodigoEliminacion(cliente, tokenHash);
+        if (error) throw errorDeCodigoCorreo(error, "Enlace de eliminación inválido");
+
+        await cuentaRepository.eliminarPorAuthId(data.user.id);
+    }
+
     async cambiarPassword(user, passwordActual, passwordNueva) {
         if (!this.tieneContraseña(user)) {
             const err = new Error("La cuenta no usa contraseña");

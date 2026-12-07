@@ -236,6 +236,64 @@
         }
       }
     },
+    "/api/cuentas/eliminacion/solicitar": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Pedir el correo para eliminar la cuenta desde la web (responde igual exista o no la cuenta)",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/eliminacion/confirmar": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Eliminar la cuenta con el código del correo (no se puede deshacer)",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tokenHash": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cuentas/login": {
       "post": {
         "tags": [

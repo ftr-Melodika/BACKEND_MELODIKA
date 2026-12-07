@@ -35,6 +35,8 @@ class AuthRepositoryFalso {
     cerrarSesion(accessToken, refreshToken) { return auth.cerrarSesion(accessToken, refreshToken); }
     actualizarPassword(cliente, passwordNueva) { return auth.updateUser({ password: passwordNueva }); }
     enviarRecuperacionPassword(email) { return auth.resetPasswordForEmail(email); }
+    enviarEnlaceEliminacion(email) { return auth.enviarEnlace(email); }
+    verificarCodigoEliminacion(cliente, tokenHash) { return auth.verifyOtp(tokenHash); }
     verificarCodigoRecuperacion(cliente, tokenHash) { return auth.verifyOtp(tokenHash); }
     cerrarTodasLasSesiones() { return auth.cerrarTodas(); }
 }
@@ -327,4 +329,34 @@ test('restablecerPassword: si solo falla el cierre de sesiones no lanza', async 
     await servicio.restablecerPassword('H', 'Nueva1!');
     assert.equal(aviso.mock.callCount(), 1);
     aviso.mock.restore();
+});
+
+// ---------- eliminar la cuenta desde la web ----------
+test('solicitarEliminacion no revela si la cuenta existe y solo falla sin conexión', async () => {
+    const aviso = mock.method(console, 'warn', () => {});
+    for (const error of [null, { status: 422, code: 'otp_disabled' }, { status: 429 }, { status: 500 }]) {
+        auth.enviarEnlace = async () => ({ error });
+        await servicio.solicitarEliminacion('a@a.com');
+    }
+    assert.equal(aviso.mock.callCount(), 3);
+    assert.ok(!JSON.stringify(aviso.mock.calls.map((c) => c.arguments)).includes('a@a.com'));
+    aviso.mock.restore();
+    auth.enviarEnlace = async () => ({ error: { status: 0 } });
+    await assert.rejects(() => servicio.solicitarEliminacion('a@a.com'), { status: 503 });
+});
+
+test('confirmarEliminacion borra la cuenta dueña del código, también si es de Google', async () => {
+    const borradas = [];
+    repo.eliminarPorAuthId = async (id) => { borradas.push(id); };
+    auth.verifyOtp = async (codigo) => { assert.equal(codigo, 'H'); return { data: { user: usuarioGoogle }, error: null }; };
+    await servicio.confirmarEliminacion('H');
+    assert.deepEqual(borradas, ['u2']);
+});
+
+test('confirmarEliminacion con código vencido o sin conexión no borra nada', async () => {
+    repo.eliminarPorAuthId = async () => { throw new Error('no debe borrar'); };
+    auth.verifyOtp = async () => ({ data: { user: null }, error: { status: 403, code: 'otp_expired' } });
+    await assert.rejects(() => servicio.confirmarEliminacion('H'), { status: 400, message: 'Enlace de eliminación inválido' });
+    auth.verifyOtp = async () => ({ data: { user: null }, error: { status: 503 } });
+    await assert.rejects(() => servicio.confirmarEliminacion('H'), { status: 503 });
 });

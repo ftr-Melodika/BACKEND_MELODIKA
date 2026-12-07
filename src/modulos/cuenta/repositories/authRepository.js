@@ -64,6 +64,17 @@ class AuthRepository {
         return cliente.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
     }
 
+    // Correo con un enlace de un solo uso (plantilla "Magic Link"). Solo se usa para eliminar la cuenta desde la web.
+    // shouldCreateUser false: si el email no tiene cuenta, no crea una.
+    enviarEnlaceEliminacion(email) {
+        return authClient.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    }
+
+    // Canjea el código de ese correo (sirve una sola vez). Devuelve en data.user de quién es.
+    verificarCodigoEliminacion(cliente, tokenHash) {
+        return cliente.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+    }
+
     // scope 'local' = solo la sesión que tiene abierta este cliente
     cerrarSesionDelCliente(cliente) {
         return cliente.auth.signOut({ scope: 'local' });
