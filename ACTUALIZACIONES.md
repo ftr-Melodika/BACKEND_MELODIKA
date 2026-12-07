@@ -108,3 +108,6 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
 ## Pendiente
 - El tope de 50 integrantes se controla al crear y por cada tanda que se agrega, no sobre el total.
+- Orden de carpetas: renombrar `src/modulos/perfil/entidades/Perfiles.js` a singular, como las demás entidades.
+- Orden de carpetas: mover `mismoPerfil` (módulo `amistad`, lo usan también `grupo` y `ranking`) a `src/compartido/`.
+- Orden de carpetas: vigilar las dependencias entre módulos para que no terminen en círculo a medida que la app crezca.
