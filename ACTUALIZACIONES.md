@@ -2,7 +2,7 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
-## 2026-12-07 13:54 · Tope de 50 por grupo y orden (rama `pendientes-grupos-y-orden`)
+## 2026-12-07 13:54 · Tope de 50 por grupo y orden (rama `pendientes-lanzamiento`)
 - `POST .../grupos/:grupoId/miembros`: el tope de 50 ahora cuenta el total del grupo, no cada tanda. Si no entran todos, responde 409 y no agrega a nadie.
 - Los grupos que ya pasaban de 50 no pierden gente, pero no suman nueva.
 - `Perfiles.js` ahora es `Perfil.js` y `mismoPerfil` está en `src/compartido/`.
@@ -115,8 +115,8 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 - Rutas, campos y respuestas de éxito sin cambios. Sin migraciones.
 
 ## Pendiente
-- Denunciar mensajes y personas, y bloquear cuentas (próxima rama).
-- Página web para borrar la cuenta sin la app y borrado automático de los mails de denuncias (rama siguiente).
+- Denunciar mensajes y personas, y bloquear cuentas (misma rama `pendientes-lanzamiento`).
+- Página web para borrar la cuenta sin la app y borrado automático de los mails de denuncias (misma rama).
 - Denunciar grupos (nombre, foto, descripción): para después.
 - Redactar `docs/legal/` antes de publicar.
 - Si se suman mensajes sin texto (foto, audio), cambiar cómo se detecta un mensaje eliminado: hoy es "contenido vacío" (`grupo/helpers/mensajeEliminado.js`).
