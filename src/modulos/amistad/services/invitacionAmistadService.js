@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import InvitacionAmistadRepository from '../repositories/invitacionAmistadRepository.js';
 import AmistadRepository from '../repositories/amistadRepository.js';
 import perfilService from '../../perfil/services/perfilService.js';
+import bloqueoService from '../../moderacion/services/bloqueoService.js';
 import { describirRelacion } from '../helpers/relacionAmistad.js';
 import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
 
@@ -58,6 +59,10 @@ class InvitacionAmistadService {
     async verInvitacion(authId, perfilId, token) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
         const dueno = await this.obtenerDuenoDelToken(token);
+        const { meBloqueo } = await bloqueoService.obtenerEntre(perfilId, dueno.id);
+        if (meBloqueo) {
+            throw new Error("Invitación no válida");
+        }
 
         const esPropio = mismoPerfil(perfilId, dueno.id);
         const relacion = esPropio

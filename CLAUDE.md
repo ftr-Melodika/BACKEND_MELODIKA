@@ -46,7 +46,7 @@ Este repo trabaja junto con FRONTEND_MELODIKA, que puede tener su propio chat de
 - No duplicar: reutilizar helpers, validadores y servicios existentes antes de crear nuevos.
 - Constantes en lugar de textos o números "mágicos" repetidos.
 - El código se organiza por módulo (tema), no por capa:
-  - `src/modulos/<modulo>/`: todo lo de un tema (`cuenta`, `perfil`, `amistad`, `grupo`, `ranking`, `curso`, `cancion`): con una subcarpeta por tipo de archivo:
+  - `src/modulos/<modulo>/`: todo lo de un tema (`cuenta`, `perfil`, `amistad`, `grupo`, `ranking`, `moderacion`, `curso`, `cancion`): con una subcarpeta por tipo de archivo:
     - siempre: `controllers/`, `services/`, `repositories/` (aunque tengan un solo archivo).
     - solo si hacen falta: `validadores/`, `errores/`, `entidades/`, `helpers/`, `transacciones/`, `paginas/`.
     - ningún archivo suelto en la raíz del módulo.
@@ -67,7 +67,7 @@ Este repo trabaja junto con FRONTEND_MELODIKA, que puede tener su propio chat de
 ## 6. Manejo de errores (seguir la práctica del proyecto)
 - **Controllers y services**: `throw new Error("Texto")` (con `.status` cuando corresponda, ver `cancionService`). Nunca escribir el mensaje final para el usuario ahí.
 - **Repositories**: `try/catch` + `manejarErrorDB(error, MENSAJES_ERROR_DB.X)`. Nada de textos sueltos: si falta la constante, agregarla en `src/compartido/errores/mensajesErrorDB.js`.
-- **Un mapper por módulo** en `src/modulos/<modulo>/errores/` (`cuentaErrores`, `cursoErrores`, `perfilErrores`, `amistadErrores`, `grupoErrores`, `cancionErrores`, `rankingErrores`). Traduce el texto lanzado (o el código de Postgres) a `{ codigoEstado, mensajeUsuario }`. Al lanzar un texto nuevo, agregar su caso en el mapper de SU módulo (no en el de otro, aunque cuelgue de la misma ruta).
+- **Un mapper por módulo** en `src/modulos/<modulo>/errores/` (`cuentaErrores`, `cursoErrores`, `perfilErrores`, `amistadErrores`, `grupoErrores`, `cancionErrores`, `rankingErrores`, `moderacionErrores`). Traduce el texto lanzado (o el código de Postgres) a `{ codigoEstado, mensajeUsuario }`. Al lanzar un texto nuevo, agregar su caso en el mapper de SU módulo (no en el de otro, aunque cuelgue de la misma ruta).
 - Lo que se repite entre mappers (errores de conexión/ID inválido de la BD, errores de acceso al perfil) va en `src/compartido/errores/erroresComunes.js`; reutilizarlo en vez de copiar.
 - Módulo nuevo = mapper nuevo registrado en `resolveErrorMapper` de `src/compartido/middlewares/errorHandler.js` (las rutas más específicas van primero).
 - `errorHandler` es el único que responde los errores de controllers/services y el único que llama a `registrarErrorOculto` (log de depuración en consola; no se quita y no se repite en los mappers). No exponer detalles internos al usuario.
@@ -86,7 +86,7 @@ Se usa Supabase Auth (`signInWithPassword`, `supabase.auth.getUser(token)`). El 
 Validar toda entrada, consultas parametrizadas, secretos solo en `.env`, no loguear datos sensibles, comprobar que cada usuario solo accede a lo suyo.
 
 ## 10. Base de datos: migraciones y seeds
-- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `017_limpiar_grupos_publicos.sql`).
+- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `018_denuncias_bloqueos.sql`).
 - Nunca editar una migración ya aplicada: si hay que corregir algo, crear una nueva.
 - Se aplica una por vez y en una transacción: `npm run migrar -- 011_descripcion.sql`. No hay registro de cuáles se aplicaron, así que avisar en la respuesta qué migración hay que correr.
 - Preferir cambios que no rompan datos existentes (`ADD COLUMN ... DEFAULT`, `IF NOT EXISTS`). Si una migración borra o transforma datos de usuarios, preguntar antes.

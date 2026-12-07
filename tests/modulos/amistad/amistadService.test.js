@@ -8,6 +8,7 @@ const amistadFalso = {};
 const cursoFalso = {};
 const perfilServiceFalso = {};
 const invitacionFalso = {};
+const bloqueoFalso = {};
 
 mock.module(url('modulos/amistad/repositories/amistadRepository.js'), {
     defaultExport: class { constructor() { return amistadFalso; } },
@@ -17,6 +18,7 @@ mock.module(url('modulos/curso/services/cursoService.js'), {
     namedExports: { cursoService: cursoFalso },
 });
 mock.module(url('modulos/perfil/services/perfilService.js'), { defaultExport: perfilServiceFalso });
+mock.module(url('modulos/moderacion/services/bloqueoService.js'), { defaultExport: bloqueoFalso });
 mock.module(url('modulos/amistad/services/invitacionAmistadService.js'), { defaultExport: invitacionFalso });
 
 const { default: servicio } = await import(url('modulos/amistad/services/amistadService.js'));
@@ -28,6 +30,7 @@ beforeEach(() => {
         for (const k of Object.keys(o)) delete o[k];
     }
     perfilServiceFalso.validarAccesoPerfil = async (...a) => { llamadas.push(['acceso', ...a]); };
+    bloqueoFalso.obtenerEntre = async () => ({ loBloquee: false, meBloqueo: false });
 });
 
 const rechaza = (promesa, mensaje) => assert.rejects(promesa, (e) => { assert.equal(e.message, mensaje); return true; });
@@ -39,6 +42,36 @@ test('enviarSolicitud: valida acceso y crea la solicitud por destinoId', async (
     assert.deepEqual(r, { amistadId: 'A1', estado: 'pendiente' });
     assert.deepEqual(llamadas[0], ['acceso', 'auth', 'P1']);
     assert.deepEqual(llamadas[1], ['enviar', 'P1', 'P2']);
+});
+
+test('enviarSolicitud: a quien te bloqueó, el mismo error que si no existiera', async () => {
+    bloqueoFalso.obtenerEntre = async () => ({ loBloquee: true, meBloqueo: true });
+    perfilServiceFalso.obtenerPorId = async (id) => ({ id, activo: true });
+    perfilServiceFalso.buscarActivoPorUsername = async () => ({ id: 'P2' });
+    invitacionFalso.obtenerDuenoDelToken = async () => ({ id: 'P2' });
+    await rechaza(servicio.enviarSolicitud('a', 'P1', { destinoId: 'P2' }), 'El perfil no existe');
+    await rechaza(servicio.enviarSolicitud('a', 'P1', { username: 'ana' }), 'No existe un perfil con ese username');
+    await rechaza(servicio.enviarSolicitud('a', 'P1', { token: 't' }), 'Invitación no válida');
+});
+
+test('enviarSolicitud: a quien bloqueaste, primero hay que desbloquear', async () => {
+    bloqueoFalso.obtenerEntre = async () => ({ loBloquee: true, meBloqueo: false });
+    perfilServiceFalso.obtenerPorId = async (id) => ({ id, activo: true });
+    await rechaza(servicio.enviarSolicitud('a', 'P1', { destinoId: 'P2' }), 'Bloqueaste a este perfil');
+});
+
+test('obtenerPerfilSocial: quien te bloqueó no existe', async () => {
+    bloqueoFalso.obtenerEntre = async () => ({ loBloquee: false, meBloqueo: true });
+    perfilServiceFalso.obtenerPorId = async (id) => ({ id, activo: true, esPublico: true });
+    await rechaza(servicio.obtenerPerfilSocial('a', 'P1', 'P2'), 'El perfil no existe');
+});
+
+test('obtenerPerfilSocial: avisa si lo bloqueaste', async () => {
+    bloqueoFalso.obtenerEntre = async () => ({ loBloquee: true, meBloqueo: false });
+    perfilServiceFalso.obtenerPorId = async (id) => ({ id, activo: true, esPublico: false });
+    amistadFalso.obtenerEntre = async () => null;
+    amistadFalso.contarAmigos = async () => 0;
+    assert.equal((await servicio.obtenerPerfilSocial('a', 'P1', 'P2')).bloqueado, true);
 });
 
 test('enviarSolicitud: destino por username inexistente', async () => {

@@ -50,7 +50,7 @@ class GrupoService {
     // Quien no es miembro no ve nada del grupo
     async _armarDetalle(grupoId, perfilId) {
         const grupo = await this.exigirMembresia(grupoId, perfilId);
-        const miembros = await grupoRepository.listarMiembros(grupoId);
+        const miembros = await grupoRepository.listarMiembros(grupoId, perfilId);
         const esAdmin = miembros.some(m => mismoPerfil(m.id, perfilId) && m.rol === ROL_ADMIN);
         return {
             id: grupo.id,
@@ -133,8 +133,8 @@ class GrupoService {
         if (despues) {
             await this._exigirMensaje(grupoId, despues);
             const [filas, anteriores] = await Promise.all([
-                grupoRepository.listarMensajesPosteriores(grupoId, limite, despues),
-                grupoRepository.listarMensajesRecientes(grupoId, 1, despues),
+                grupoRepository.listarMensajesPosteriores(grupoId, perfilId, limite, despues),
+                grupoRepository.listarMensajesRecientes(grupoId, perfilId, 1, despues),
             ]);
             return {
                 mensajes: filas.map(fila => aMensaje(fila, perfilId)),
@@ -146,7 +146,7 @@ class GrupoService {
             await this._exigirMensaje(grupoId, antes);
         }
         // Se pide uno de más para saber si quedan anteriores sin hacer otra consulta
-        const filas = await grupoRepository.listarMensajesRecientes(grupoId, limite + 1, antes);
+        const filas = await grupoRepository.listarMensajesRecientes(grupoId, perfilId, limite + 1, antes);
         return {
             mensajes: filas.slice(0, limite).reverse().map(fila => aMensaje(fila, perfilId)),
             hayMasAnteriores: filas.length > limite,

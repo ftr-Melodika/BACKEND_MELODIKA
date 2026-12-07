@@ -4,6 +4,7 @@ import { mapPerfilError } from "../../modulos/perfil/errores/perfilErrores.js";
 import { mapAmistadError } from "../../modulos/amistad/errores/amistadErrores.js";
 import { mapGrupoError } from "../../modulos/grupo/errores/grupoErrores.js";
 import { mapRankingError } from "../../modulos/ranking/errores/rankingErrores.js";
+import { mapModeracionError } from "../../modulos/moderacion/errores/moderacionErrores.js";
 import { mapCancionError } from "../../modulos/cancion/errores/cancionErrores.js";
 import { registrarErrorOculto } from "../errores/registrarErrorOculto.js";
 
@@ -12,6 +13,8 @@ const RUTA_AMISTADES = /^\/api\/perfiles\/[^/]+\/(solicitudes|amistades|amigos|s
 const RUTA_GRUPOS = /^\/api\/perfiles\/[^/]+\/grupos(\/|\?|$)/;
 // El ranking de un grupo cuelga de /grupos/:grupoId/ranking, así que va antes que RUTA_GRUPOS
 const RUTA_RANKINGS = /^\/api\/perfiles\/[^/]+\/(rankings|grupos\/[^/]+\/ranking)(\/|\?|$)/;
+// Denunciar un mensaje también cuelga de /grupos, así que va antes que RUTA_GRUPOS
+const RUTA_MODERACION = /^\/api\/perfiles\/[^/]+\/(bloqueados|denuncias|grupos\/[^/]+\/mensajes\/[^/]+\/denuncia)(\/|\?|$)/;
 
 const resolveErrorMapper = (req) => {
     const path = req.originalUrl || "";
@@ -30,6 +33,7 @@ const resolveErrorMapper = (req) => {
     if (path.includes("/api/canciones")) return mapCancionError;
     if (RUTA_AMISTADES.test(path)) return mapAmistadError;
     if (RUTA_RANKINGS.test(path)) return mapRankingError;
+    if (RUTA_MODERACION.test(path)) return mapModeracionError;
     if (RUTA_GRUPOS.test(path)) return mapGrupoError;
     if (path.includes("/api/perfiles")) return mapPerfilError;
 

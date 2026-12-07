@@ -1731,6 +1731,224 @@
         }
       }
     },
+    "/api/perfiles/{id}/grupos/{grupoId}/mensajes/{mensajeId}/denuncia": {
+      "post": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Denunciar un mensaje de un grupo (solo miembros, no el propio)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mensajeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Denuncia"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/denuncias/{otroId}": {
+      "post": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Denunciar a una persona",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "otroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Denuncia"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/bloqueados": {
+      "get": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Listar a quienes bloqueó mi cuenta",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/bloqueados/{otroId}": {
+      "put": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Bloquear a una persona (toda su cuenta); también corta la amistad",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "otroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "destinoId": {
+                    "example": "any"
+                  },
+                  "username": {
+                    "example": "any"
+                  },
+                  "token": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Moderación"
+        ],
+        "summary": "Desbloquear a una persona (no recupera la amistad)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "otroId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "destinoId": {
+                    "example": "any"
+                  },
+                  "username": {
+                    "example": "any"
+                  },
+                  "token": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/perfiles/{id}/racha": {
       "post": {
         "tags": [
@@ -2534,6 +2752,22 @@
         },
         "required": [
           "contenido"
+        ]
+      },
+      "Denuncia": {
+        "type": "object",
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "example": "acoso"
+          },
+          "detalle": {
+            "type": "string",
+            "example": "Me insulta en cada mensaje"
+          }
+        },
+        "required": [
+          "motivo"
         ]
       },
       "MensajeContacto": {

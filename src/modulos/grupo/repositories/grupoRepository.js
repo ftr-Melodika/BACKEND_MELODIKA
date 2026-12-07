@@ -2,6 +2,7 @@ import { pool } from '../../../database/db.js';
 import { enTransaccion } from '../../../database/enTransaccion.js';
 import { retirarDeRanking } from '../../ranking/transacciones/retiroRanking.js';
 import { ROL_ADMIN, ROL_MIEMBRO } from '../helpers/rolesGrupo.js';
+import { SQL_BLOQUEO_A } from '../../moderacion/helpers/sqlBloqueo.js';
 import { manejarErrorDB } from '../../../compartido/errores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../../../compartido/errores/mensajesErrorDB.js';
 
@@ -65,7 +66,8 @@ const CAMPOS_MENSAJE = `
 
 class GrupoRepository {
 
-    // Solo los grupos donde está el perfil; `texto` los filtra
+    // Solo los grupos donde está el perfil; `texto` los filtra.
+    // El último mensaje saltea los de gente que bloqueó.
     async listarDePerfil(perfilId, texto = null) {
         try {
             const resultado = await pool.query(
@@ -79,7 +81,7 @@ class GrupoRepository {
                      SELECT m.contenido, m.created_at, p.nombre AS remitente_nombre
                      FROM mensajes m
                      LEFT JOIN perfiles p ON p.id = m.remitente_id
-                     WHERE m.chat_id = c.id
+                     WHERE m.chat_id = c.id AND NOT ${SQL_BLOQUEO_A('$1', 'm.remitente_id')}
                      ORDER BY m.created_at DESC, m.id DESC
                      LIMIT 1
                  ) ultimo ON true
@@ -144,15 +146,16 @@ class GrupoRepository {
         }
     }
 
-    async listarMiembros(grupoId) {
+    // bloqueado: si quien mira (lectorId) bloqueó a esa persona
+    async listarMiembros(grupoId, lectorId) {
         try {
             const resultado = await pool.query(
-                `SELECT p.id, p.nombre, p.username, cp.rol
+                `SELECT p.id, p.nombre, p.username, cp.rol, ${SQL_BLOQUEO_A('$2', 'p.id')} AS bloqueado
                  FROM chat_participantes cp
                  JOIN perfiles p ON p.id = cp.perfil_id
                  WHERE cp.chat_id = $1 AND p.activo = true
                  ORDER BY p.nombre ASC, p.id ASC`,
-                [grupoId]
+                [grupoId, lectorId]
             );
             return resultado.rows;
         } catch (error) {
@@ -208,20 +211,22 @@ class GrupoRepository {
         }
     }
 
-    // Más recientes primero, opcionalmente anteriores a un mensaje
-    async listarMensajesRecientes(grupoId, limite, antesDeId = null) {
+    // Más recientes primero, opcionalmente anteriores a un mensaje. Sin los de gente que bloqueó lectorId.
+    // El mensaje que sirve de cursor no se filtra: puede ser de alguien bloqueado después de leerlo.
+    async listarMensajesRecientes(grupoId, lectorId, limite, antesDeId = null) {
         try {
             const resultado = await pool.query(
                 `SELECT ${CAMPOS_MENSAJE}
                  FROM mensajes m
                  LEFT JOIN perfiles p ON p.id = m.remitente_id
                  WHERE m.chat_id = $1
+                   AND NOT ${SQL_BLOQUEO_A('$4', 'm.remitente_id')}
                    AND ($3::uuid IS NULL OR (m.created_at, m.id) < (
                        SELECT cursor.created_at, cursor.id FROM mensajes cursor WHERE cursor.id = $3
                    ))
                  ORDER BY m.created_at DESC, m.id DESC
                  LIMIT $2`,
-                [grupoId, limite, antesDeId]
+                [grupoId, limite, antesDeId, lectorId]
             );
             return resultado.rows;
         } catch (error) {
@@ -229,20 +234,21 @@ class GrupoRepository {
         }
     }
 
-    // Más antiguos primero, posteriores a un mensaje
-    async listarMensajesPosteriores(grupoId, limite, despuesDeId) {
+    // Más antiguos primero, posteriores a un mensaje. Filtra igual que listarMensajesRecientes.
+    async listarMensajesPosteriores(grupoId, lectorId, limite, despuesDeId) {
         try {
             const resultado = await pool.query(
                 `SELECT ${CAMPOS_MENSAJE}
                  FROM mensajes m
                  LEFT JOIN perfiles p ON p.id = m.remitente_id
                  WHERE m.chat_id = $1
+                   AND NOT ${SQL_BLOQUEO_A('$4', 'm.remitente_id')}
                    AND (m.created_at, m.id) > (
                        SELECT cursor.created_at, cursor.id FROM mensajes cursor WHERE cursor.id = $3
                    )
                  ORDER BY m.created_at ASC, m.id ASC
                  LIMIT $2`,
-                [grupoId, limite, despuesDeId]
+                [grupoId, limite, despuesDeId, lectorId]
             );
             return resultado.rows;
         } catch (error) {

@@ -1,6 +1,7 @@
 import AmistadRepository from '../repositories/amistadRepository.js';
 import { cursoService } from '../../curso/services/cursoService.js';
 import perfilService from '../../perfil/services/perfilService.js';
+import bloqueoService from '../../moderacion/services/bloqueoService.js';
 import invitacionAmistadService from './invitacionAmistadService.js';
 import { describirRelacion, ESTADO_ACEPTADA, ESTADO_RECHAZADA, RELACION_AMIGOS } from '../helpers/relacionAmistad.js';
 import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
@@ -31,6 +32,18 @@ class AmistadService {
         return perfil;
     }
 
+    // Para quien fue bloqueado el otro no existe: recibe el mismo error que si no hubiera nadie
+    async _exigirSinBloqueo(perfilId, destinoId, { username, token }) {
+        const { loBloquee, meBloqueo } = await bloqueoService.obtenerEntre(perfilId, destinoId);
+        if (meBloqueo) {
+            if (token) throw new Error("Invitación no válida");
+            throw new Error(username ? "No existe un perfil con ese username" : "El perfil no existe");
+        }
+        if (loBloquee) {
+            throw new Error("Bloqueaste a este perfil");
+        }
+    }
+
     async _obtenerPerfilActivo(perfilId) {
         const perfil = await perfilService.obtenerPorId(perfilId);
         if (!perfil || perfil.activo !== true) {
@@ -53,6 +66,11 @@ class AmistadService {
         await perfilService.validarAccesoPerfil(authId, perfilId);
         const otro = await this._obtenerPerfilActivo(otroId);
 
+        const { loBloquee, meBloqueo } = await bloqueoService.obtenerEntre(perfilId, otro.id);
+        if (meBloqueo) {
+            throw new Error("El perfil no existe");
+        }
+
         const esPropio = mismoPerfil(perfilId, otro.id);
         const amistad = esPropio ? null : await amistadRepository.obtenerEntre(perfilId, otro.id);
         const relacion = describirRelacion(amistad, perfilId);
@@ -65,6 +83,7 @@ class AmistadService {
             avatarUrl: otro.avatarUrl,
             esPublico: otro.esPublico,
             esPropio,
+            bloqueado: loBloquee,
             totalAmigos: await amistadRepository.contarAmigos(otro.id),
             relacion,
             puedeVerEstadisticas,
@@ -94,6 +113,7 @@ class AmistadService {
         if (mismoPerfil(perfilId, destino.id)) {
             throw new Error("No podés enviarte una solicitud a vos mismo");
         }
+        await this._exigirSinBloqueo(perfilId, destino.id, datosDestino);
 
         const { amistad, existente } = await amistadRepository.enviarSolicitud(perfilId, destino.id);
         if (amistad) {

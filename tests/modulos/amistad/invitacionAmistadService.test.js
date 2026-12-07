@@ -6,6 +6,7 @@ const url = (ruta) => new URL(`../../../src/${ruta}`, import.meta.url).href;
 const invitacionFalso = {};
 const amistadFalso = {};
 const perfilServiceFalso = {};
+const bloqueoFalso = {};
 
 mock.module(url('modulos/amistad/repositories/invitacionAmistadRepository.js'), {
     defaultExport: class { constructor() { return invitacionFalso; } },
@@ -14,6 +15,7 @@ mock.module(url('modulos/amistad/repositories/amistadRepository.js'), {
     defaultExport: class { constructor() { return amistadFalso; } },
 });
 mock.module(url('modulos/perfil/services/perfilService.js'), { defaultExport: perfilServiceFalso });
+mock.module(url('modulos/moderacion/services/bloqueoService.js'), { defaultExport: bloqueoFalso });
 
 const { default: servicio } = await import(url('modulos/amistad/services/invitacionAmistadService.js'));
 
@@ -24,6 +26,7 @@ beforeEach(() => {
         for (const k of Object.keys(o)) delete o[k];
     }
     perfilServiceFalso.validarAccesoPerfil = async (...a) => { llamadas.push(['acceso', ...a]); };
+    bloqueoFalso.obtenerEntre = async () => ({ loBloquee: false, meBloqueo: false });
 });
 
 const rechaza = (promesa, mensaje) => assert.rejects(promesa, (e) => { assert.equal(e.message, mensaje); return true; });
@@ -98,6 +101,12 @@ test('verInvitacion: de otro perfil expone solo datos públicos y la relación',
     assert.equal(r.esPropio, false);
     assert.deepEqual(r.relacion, { estado: 'enviada', amistadId: 9 });
     assert.deepEqual(llamadas.at(-1), ['entre', 'P1', 'P2']);
+});
+
+test('verInvitacion: el link de quien te bloqueó no es válido', async () => {
+    invitacionFalso.obtenerPerfilPorToken = async () => dueno;
+    bloqueoFalso.obtenerEntre = async () => ({ loBloquee: false, meBloqueo: true });
+    await rechaza(servicio.verInvitacion('auth', 'P1', 'tok'), 'Invitación no válida');
 });
 
 test('verInvitacion: token inválido', async () => {

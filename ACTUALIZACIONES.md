@@ -2,6 +2,15 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-07 14:09 · Denunciar y bloquear (rama `pendientes-lanzamiento`)
+- Migración `018_denuncias_bloqueos.sql` aplicada. Solo agrega las tablas `bloqueos` y `denuncias`.
+- Denunciar: `POST /api/perfiles/:id/grupos/:grupoId/mensajes/:mensajeId/denuncia` y `POST /api/perfiles/:id/denuncias/:otroId`, con `{ motivo, detalle }`. Motivos: spam, acoso, odio, sexual, violencia, otro. Repetida: 409. Más de 20 por día: 429.
+- Bloquear: `GET /api/perfiles/:id/bloqueados`, `PUT` y `DELETE .../bloqueados/:otroId`. Vale entre cuentas enteras y corta la amistad.
+- Quien bloquea deja de ver los mensajes del otro en los grupos (también en `ultimoMensaje`). Para el bloqueado, el otro no existe (perfil, usuario y link dan 404), salvo en los grupos que comparten.
+- Campos nuevos: `miembros[].bloqueado` en el grupo y `bloqueado` en `GET .../social/:otroId`.
+- La copia de lo denunciado se borra a los 90 días y queda anónima si la persona elimina su perfil o cuenta. El mail de aviso no dice quién es.
+- Cómo revisar una denuncia: `docs/moderacion.md`. Swagger regenerado. Faltan las pantallas en el frontend.
+
 ## 2026-12-07 13:54 · Tope de 50 por grupo y orden (rama `pendientes-lanzamiento`)
 - `POST .../grupos/:grupoId/miembros`: el tope de 50 ahora cuenta el total del grupo, no cada tanda. Si no entran todos, responde 409 y no agrega a nadie.
 - Los grupos que ya pasaban de 50 no pierden gente, pero no suman nueva.
@@ -115,7 +124,7 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 - Rutas, campos y respuestas de éxito sin cambios. Sin migraciones.
 
 ## Pendiente
-- Denunciar mensajes y personas, y bloquear cuentas (misma rama `pendientes-lanzamiento`).
+- Probar denunciar y bloquear con dos cuentas reales.
 - Página web para borrar la cuenta sin la app y borrado automático de los mails de denuncias (misma rama).
 - Denunciar grupos (nombre, foto, descripción): para después.
 - Redactar `docs/legal/` antes de publicar.

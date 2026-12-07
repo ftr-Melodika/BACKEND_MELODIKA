@@ -43,6 +43,10 @@ export function mapAmistadError(error) {
             mensajeUsuario = "No podés enviarte una solicitud de amistad a vos mismo.";
             codigoEstado = status.BAD_REQUEST;
             break;
+        case "Bloqueaste a este perfil":
+            mensajeUsuario = "Bloqueaste a esta persona. Desbloqueala para enviarle una solicitud.";
+            codigoEstado = status.CONFLICT;
+            break;
         case "Ya son amigos":
             mensajeUsuario = "Ya son amigos.";
             codigoEstado = status.CONFLICT;

@@ -11,8 +11,10 @@ import amistadController from "./modulos/amistad/controllers/amistadController.j
 import grupoController from "./modulos/grupo/controllers/grupoController.js";
 import rankingController from "./modulos/ranking/controllers/rankingController.js";
 import cursoController from "./modulos/curso/controllers/cursoController.js";
+import moderacionController from "./modulos/moderacion/controllers/moderacionController.js";
 import cancionController from "./modulos/cancion/controllers/cancionController.js";
 import paginaController from "./modulos/cuenta/controllers/paginaController.js";
+import { programarPurgaDenuncias } from "./modulos/moderacion/services/purgaDenuncias.js";
 import { errorHandler } from "./compartido/middlewares/errorHandler.js";
 import { opcionesCors } from "./compartido/configCors.js";
 
@@ -30,6 +32,7 @@ app.use("/api/cuentas", cuentaController);
 app.use("/api/perfiles", amistadController);
 app.use("/api/perfiles", grupoController);
 app.use("/api/perfiles", rankingController);
+app.use("/api/perfiles", moderacionController);
 app.use("/api/perfiles", perfilController);
 app.use("/api/cursos", cursoController);
 app.use("/api/canciones", cancionController);
@@ -51,5 +54,6 @@ app.use(errorHandler);
 
 app.listen(port, () => {
     console.log(`Listening on http://localhost:${port}`);
+    programarPurgaDenuncias();
 });
 
