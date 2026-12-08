@@ -140,7 +140,8 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 ## Pendiente
 - Probar denunciar y bloquear con dos cuentas reales.
 - Eliminar la cuenta desde la web: configurar la plantilla Magic Link, probar con cuentas reales y cargar la dirección en Play Console (`docs/despliegue.md`).
-- Activar el script que borra los mails de denuncias (`docs/moderacion.md`).
+- Al publicar en Render, mails de denuncias y consultas (el código ya está): crear una contraseña de aplicación en el Gmail que envía (https://myaccount.google.com/apppasswords, pide verificación en dos pasos), cargar `SMTP_USER`, `SMTP_PASS` y, si los recibe otra casilla, `MAIL_DESTINO`, y hacer una denuncia de prueba para ver que llegue.
+- Después de eso, activar el script que borra los mails de denuncias (`docs/moderacion.md`).
 - Denunciar grupos (nombre, foto, descripción): para después.
 - Redactar `docs/legal/` antes de publicar.
 - Si se suman mensajes sin texto (foto, audio), cambiar cómo se detecta un mensaje eliminado: hoy es "contenido vacío" (`grupo/helpers/mensajeEliminado.js`).
