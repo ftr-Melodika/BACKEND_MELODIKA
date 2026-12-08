@@ -5,16 +5,18 @@ import compression from "compression";
 import fs from "fs";
 import swaggerUi from "swagger-ui-express";
 
-import cuentaController from "./controllers/cuentaController.js";
-import perfilController from "./controllers/perfilController.js";
-import amistadController from "./controllers/amistadController.js";
-import grupoController from "./controllers/grupoController.js";
-import rankingController from "./controllers/rankingController.js";
-import cursoController from "./controllers/cursoController.js";
-import cancionController from "./controllers/cancionController.js";
-import paginaController from "./controllers/paginaController.js";
-import { errorHandler } from "./middlewares/errorHandler.js";
-import { opcionesCors } from "./helpers/configCors.js";
+import cuentaController from "./modulos/cuenta/controllers/cuentaController.js";
+import perfilController from "./modulos/perfil/controllers/perfilController.js";
+import amistadController from "./modulos/amistad/controllers/amistadController.js";
+import grupoController from "./modulos/grupo/controllers/grupoController.js";
+import rankingController from "./modulos/ranking/controllers/rankingController.js";
+import cursoController from "./modulos/curso/controllers/cursoController.js";
+import moderacionController from "./modulos/moderacion/controllers/moderacionController.js";
+import cancionController from "./modulos/cancion/controllers/cancionController.js";
+import paginaController from "./modulos/cuenta/controllers/paginaController.js";
+import { programarPurgaDenuncias } from "./modulos/moderacion/services/purgaDenuncias.js";
+import { errorHandler } from "./compartido/middlewares/errorHandler.js";
+import { opcionesCors } from "./compartido/configCors.js";
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -30,6 +32,7 @@ app.use("/api/cuentas", cuentaController);
 app.use("/api/perfiles", amistadController);
 app.use("/api/perfiles", grupoController);
 app.use("/api/perfiles", rankingController);
+app.use("/api/perfiles", moderacionController);
 app.use("/api/perfiles", perfilController);
 app.use("/api/cursos", cursoController);
 app.use("/api/canciones", cancionController);
@@ -51,5 +54,6 @@ app.use(errorHandler);
 
 app.listen(port, () => {
     console.log(`Listening on http://localhost:${port}`);
+    programarPurgaDenuncias();
 });
 

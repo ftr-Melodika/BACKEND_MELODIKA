@@ -18,9 +18,7 @@
 // - Campos que la base no revisa y que interpreta el frontend: `vecesPorCuerda`, `vueltas`, `rasgueo`,
 //   `con`, `direcciones`, `noMeSale`, `formaAprendida` y `acordeSegunAprobado`.
 //
-// Pendiente en el frontend (los cursos ya están escritos como pide el temario):
-// - 1.3: notas al azar con el traste 0 y `vecesPorCuerda`. Hasta entonces esa clase no funciona.
-// - Rasgueo en corcheas (curso 12): hoy es solo una guía, sin puntaje, y no usa `direcciones`.
+// Pendiente en el frontend: el rasgueo en corcheas (curso 12) es solo una guía, sin puntaje.
 //
 // Cada lección lleva una `clave` fija (conClave): es lo que la identifica en la base. No se cambia
 // aunque se renombre, se mueva o se renumere la clase, porque el progreso de los alumnos depende de ella.

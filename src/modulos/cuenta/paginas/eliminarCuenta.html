@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Melodika · Eliminar cuenta</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+            background: linear-gradient(160deg, #4f54c8, #715ab6); color: #fff; font-family: system-ui, sans-serif;
+        }
+        main {
+            width: 100%; max-width: 480px; padding: 24px; border-radius: 25px;
+            background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        h1 { font-family: Georgia, serif; font-size: 26px; margin: 0 0 16px; text-align: center; }
+        h2 { font-size: 16px; margin: 20px 0 6px; }
+        p, li { font-size: 15px; line-height: 1.45; }
+        ul { margin: 0; padding-left: 20px; }
+        label { display: block; font-size: 14px; margin: 20px 0 16px; }
+        input {
+            width: 100%; margin-top: 6px; padding: 12px; font-size: 16px; color: #fff; border-radius: 10px;
+            background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        button {
+            width: 100%; min-height: 48px; padding: 14px 20px; border: 0; border-radius: 30px; cursor: pointer;
+            background: #fff; color: #4a3a94; font-size: 16px; font-weight: bold;
+        }
+        #botonEliminar { margin-top: 20px; background: #b3261e; color: #fff; }
+        button:disabled { opacity: 0.6; cursor: default; }
+        a { color: #fff; }
+        #mensaje { margin: 16px 0 0; text-align: center; color: #ffd0d6; }
+        #mensaje.exito { color: #b9ffb9; }
+        #pedirOtro { text-align: center; }
+        [hidden] { display: none; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Eliminar mi cuenta de Melodika</h1>
+
+        <div id="informacion">
+            <p id="introPedir">Escribí el correo de tu cuenta y te mandamos un enlace para eliminarla. No hace falta tener la app. También sirve si entrás con Google.</p>
+            <p id="introConfirmar" hidden>Si tocás el botón, tu cuenta se elimina en el momento y <strong>no se puede recuperar</strong>.</p>
+
+            <h2>Qué se borra</h2>
+            <ul>
+                <li>Tu cuenta y todos sus perfiles.</li>
+                <li>Tu progreso, tu racha, tus canciones favoritas y tus estrellas.</li>
+                <li>Tus amistades y tu lugar en grupos y rankings.</li>
+                <li>El texto de tus mensajes: en los grupos queda «Mensaje eliminado», sin tu nombre.</li>
+            </ul>
+
+            <h2>Qué se conserva</h2>
+            <ul>
+                <li>Las denuncias, hasta 90 días, sin los datos de tu perfil. Incluyen una copia del mensaje denunciado.</li>
+                <li>Los grupos que creaste, para el resto de sus integrantes.</li>
+                <li>Los correos que nos hayas mandado con consultas o comentarios.</li>
+            </ul>
+        </div>
+
+        <form id="formulario" novalidate>
+            <label>Correo de tu cuenta
+                <input id="email" type="email" autocomplete="email" required>
+            </label>
+            <button id="botonPedir" type="submit">Mandarme el enlace</button>
+        </form>
+
+        <!-- Se elimina con un botón y no al abrir la página: algunos correos abren los enlaces solos para revisarlos -->
+        <button id="botonEliminar" type="button" hidden>Eliminar mi cuenta para siempre</button>
+
+        <p id="mensaje" role="alert"></p>
+        <p id="pedirOtro" hidden><a href="/eliminar-cuenta">Pedir un enlace nuevo</a></p>
+    </main>
+    <script>
+        const MENSAJE_EXITO = "Listo, tu cuenta fue eliminada. Gracias por haber usado Melodika.";
+        const MENSAJE_SIN_CONEXION = "No se pudo conectar con el servidor. Revisá tu conexión.";
+
+        const elemento = (id) => document.getElementById(id);
+        const tokenHash = new URLSearchParams(window.location.search).get("token_hash");
+
+        const mostrar = (texto, esExito = false) => {
+            elemento("mensaje").textContent = texto;
+            elemento("mensaje").className = esExito ? "exito" : "";
+        };
+
+        // Devuelve { success, message }, también si no hay conexión
+        const enviar = async (ruta, datos) => {
+            try {
+                const respuesta = await fetch(`/api/cuentas/eliminacion/${ruta}`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(datos)
+                });
+                return await respuesta.json();
+            } catch {
+                return { success: false, message: MENSAJE_SIN_CONEXION };
+            }
+        };
+
+        // Con el código del correo se confirma; sin él, se pide el enlace
+        if (tokenHash) {
+            elemento("formulario").hidden = true;
+            elemento("introPedir").hidden = true;
+            elemento("introConfirmar").hidden = false;
+            elemento("botonEliminar").hidden = false;
+        }
+
+        elemento("formulario").addEventListener("submit", async (evento) => {
+            evento.preventDefault();
+            elemento("botonPedir").disabled = true;
+            mostrar("");
+            const { success, message } = await enviar("solicitar", { email: elemento("email").value });
+            if (success) elemento("formulario").hidden = true;
+            else elemento("botonPedir").disabled = false;
+            mostrar(message, success);
+        });
+
+        elemento("botonEliminar").addEventListener("click", async () => {
+            elemento("botonEliminar").disabled = true;
+            mostrar("");
+            const { success, message } = await enviar("confirmar", { tokenHash });
+            if (success) {
+                elemento("informacion").hidden = true;
+                elemento("botonEliminar").hidden = true;
+                elemento("pedirOtro").hidden = true;
+                return mostrar(MENSAJE_EXITO, true);
+            }
+            elemento("botonEliminar").disabled = false;
+            elemento("pedirOtro").hidden = false;
+            mostrar(message);
+        });
+    </script>
+</body>
+</html>

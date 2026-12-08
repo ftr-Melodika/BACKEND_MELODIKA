@@ -2,6 +2,128 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-08 19:45 · Optimización del backend y unión con el trabajo por módulos
+
+**Resumen.** Se analizó todo el backend y se corrigieron errores, riesgos de pérdida de datos, lentitudes y código repetido. Ese trabajo partió de una copia anterior a la organización por módulos, así que al final se fusionó con `main`. Requiere las migraciones `020` y `021` (**ya aplicadas** en la base). La app necesita este backend publicado para "Quitar" foto, género y país.
+
+### Seguridad y sesiones
+| Qué cambió | De qué sirve |
+|---|---|
+| Cada renovación de sesión usa su propio cliente de Supabase | Dos personas que renovaban a la vez podían cruzarse la sesión |
+| Si Supabase falla, se responde 503 "No pudimos conectarnos" (rutas protegidas, renovar, iniciar sesión, registrarse, contraseña) | Un corte ya no cierra la sesión de todos ni dice "contraseña incorrecta" |
+| `/refresh` contesta a los 8 s como máximo | La app deja de esperar a los 10 s |
+| Cambiar la contraseña cierra las otras sesiones; la actual sigue | Un dispositivo ajeno queda afuera |
+| Se rechaza el token vacío; foto, fecha y nombre se validan de verdad | Menos datos inválidos y menos errores 500 |
+| Los nombres solo admiten letras latinas (con tildes, ü, ç, ã) | Con letras de otros alfabetos se esquivaba el filtro de insultos |
+| Máximo 5 mensajes al equipo por cuenta y hora | Nadie puede llenar el correo |
+
+### Cursos, canciones y contenido
+- Cada lección tiene una **clave fija**: renumerar o renombrar ya no borra avances. Toda lección nueva lleva `clave` y no se cambia (ver `docs/temario-definitivo.md`).
+- Los seeds no borran lecciones con progreso ni canciones con favoritas o estrellas sin `--forzar`, y guardan respaldo. Las lecciones y canciones se recargan igual que antes (`npm run seed:cursos`, `seed:canciones`); `--simular` ensaya sin guardar.
+- No se pueden completar lecciones de cursos bloqueados (403). Un curso con lecciones hechas se ve abierto.
+- El cierre del curso se decide dentro de la misma transacción.
+
+### Perfiles, amistades, grupos y rankings
+- Foto, género y país se borran solo con `quitar: ["avatarUrl","genero","pais"]` en `PUT /api/perfiles/:id`. Ausente, `null` o `""` no cambian nada.
+- Ruta nueva: `GET /api/perfiles/:id/solicitudes/conteo` → `data: { recibidas }`, para la campanita.
+- En grupos "solo admins", un miembro común no puede invitar al ranking (403).
+- Salir de un grupo del que no sos parte responde 403 (antes 200).
+- Quitar admin, expulsar y agregar miembros se revisan con el grupo bloqueado: dos acciones a la vez ya no dejan el grupo sin admin ni devuelven a un expulsado.
+- Los mensajes se guardan en orden, así la consulta de mensajes nuevos no saltea ninguno.
+
+### Cambios que ve la app
+- Errores con `codigo`: `NO_SOS_MIEMBRO` (403, ahora con el mensaje "No formás parte de este grupo.") y `LECCION_YA_COMPLETADA` (400).
+- Mensaje nuevo si el cambio de contraseña no se pudo confirmar (503): "No pudimos confirmar el cambio. Probá entrar con la contraseña nueva antes de intentarlo otra vez."
+- `GET /api/cuentas/` ya no existe. El registro ya no trae `data.cuenta`.
+- `POST .../racha` suma `message`; `DELETE /api/perfiles/:id` suma `data: null`; `DELETE .../amistades/:amistadId` suma `data.amistadId`.
+
+### Velocidad y limpieza
+- Menos consultas al pedir mensajes, listar cursos, controlar el acceso a un perfil y administrar grupos.
+- Se quitaron 5 librerías sin uso (`bcrypt`, `jsonwebtoken`, `postgres`, `@supabase/ssr`, `supabase`), métodos y archivos sin uso.
+- `npm test` ya no se conecta a la base real.
+- `docs/esquema-base.sql`: referencia de la estructura de la base (no es una migración).
+
+### Base de datos
+- `020_ejercicios_clave.sql` (clave por lección) y `021_username_libre.sql` (el username de un perfil dado de baja queda libre). **Aplicadas** el 08/12, cuando todavía se llamaban `018_ejercicios_clave` y `019_username_libre`; se renumeraron al fusionar. No hace falta volver a correrlas.
+- Se recargaron los cursos para guardar las claves (respaldo en `backups/`).
+- Se asignó admin a 3 grupos que no tenían ninguno.
+
+### Fusión con la organización por módulos
+Donde los dos trabajos resolvían lo mismo quedó la versión de `main`: borrado real de perfiles, relevo de admin por antigüedad en el grupo, tope de 50 y sus mensajes. Denunciar, bloquear, eliminar la cuenta desde la web, el filtro de palabras y los mensajes eliminados no cambiaron.
+
+### Cómo se probó
+- 762 pruebas automáticas, con Node 24 y Node 22.
+- 152 comprobaciones con el servidor local contra la base real y cuentas temporales (borradas al terminar): sesión, contraseña en dos dispositivos, perfiles, cursos, canciones, amistades, grupos, rankings, bloquear, denunciar y borrar cuentas.
+- No se probó: ningún envío de correo, el ingreso con Google, celulares reales ni carga con muchos usuarios a la vez.
+
+## 2026-12-07 22:13 · Filtro de palabras ofensivas
+- Si un texto tiene insultos graves, odio, contenido sexual explícito o amenazas, no se guarda: 400 "… tiene palabras que no están permitidas."
+- Se aplica al mensaje de grupo, al nombre y username del perfil, al nombre y descripción del grupo y al nombre del ranking.
+- Lo cotidiano ("boludo", "mierda") pasa. La lista se edita en `src/compartido/validacion/palabrasOfensivas.js`.
+- No revisa fotos ni lo que ya estaba guardado.
+- Sin migraciones. Rutas y campos sin cambios. Frontend: nada, ya muestra el mensaje.
+
+## 2026-12-07 15:03 · El grupo no queda sin admin (rama `pendientes-lanzamiento`)
+- Si el único admin elimina su cuenta o su perfil, pasa a ser admin el integrante más antiguo.
+- Migración `019_fecha_ingreso_grupo.sql` aplicada (agrega `chat_participantes.created_at`).
+- Quienes ya estaban en un grupo quedan con la misma fecha: entre ellos se elige uno cualquiera.
+- Los grupos que ya estaban sin admin no cambian.
+- Sin cambios en rutas ni respuestas. Frontend: nada.
+
+## 2026-12-07 14:27 · Eliminar la cuenta desde la web (rama `pendientes-lanzamiento`)
+- Página pública `GET /eliminar-cuenta`: se escribe el email, llega un enlace y se confirma con un botón. Sirve también para cuentas de Google.
+- Rutas nuevas: `POST /api/cuentas/eliminacion/solicitar` (`{ email }`, responde igual exista o no la cuenta) y `POST /api/cuentas/eliminacion/confirmar` (`{ tokenHash }`).
+- Límite: 3 pedidos por hora por email y 20 en total (429). Está en `compartido/middlewares/limitarPedidos.js`.
+- `docs/borrar-mails-denuncias.gs`: script de Gmail que borra los avisos de denuncias a los 90 días. Cómo activarlo: `docs/moderacion.md`.
+- Sin migraciones. Requiere la plantilla Magic Link en Supabase (`docs/despliegue.md`). `DELETE /api/cuentas/yo` no cambia. Frontend: nada obligatorio.
+
+## 2026-12-07 14:09 · Denunciar y bloquear (rama `pendientes-lanzamiento`)
+- Migración `018_denuncias_bloqueos.sql` aplicada. Solo agrega las tablas `bloqueos` y `denuncias`.
+- Denunciar: `POST /api/perfiles/:id/grupos/:grupoId/mensajes/:mensajeId/denuncia` y `POST /api/perfiles/:id/denuncias/:otroId`, con `{ motivo, detalle }`. Motivos: spam, acoso, odio, sexual, violencia, otro. Repetida: 409. Más de 20 por día: 429.
+- Bloquear: `GET /api/perfiles/:id/bloqueados`, `PUT` y `DELETE .../bloqueados/:otroId`. Vale entre cuentas enteras y corta la amistad.
+- Quien bloquea deja de ver los mensajes del otro en los grupos (también en `ultimoMensaje`). Para el bloqueado, el otro no existe (perfil, usuario y link dan 404), salvo en los grupos que comparten.
+- Campos nuevos: `miembros[].bloqueado` en el grupo y `bloqueado` en `GET .../social/:otroId`.
+- La copia de lo denunciado se borra a los 90 días y queda anónima si la persona elimina su perfil o cuenta. El mail de aviso no dice quién es.
+- Cómo revisar una denuncia: `docs/moderacion.md`. Swagger regenerado. Faltan las pantallas en el frontend.
+
+## 2026-12-07 13:54 · Tope de 50 por grupo y orden (rama `pendientes-lanzamiento`)
+- `POST .../grupos/:grupoId/miembros`: el tope de 50 ahora cuenta el total del grupo, no cada tanda. Si no entran todos, responde 409 y no agrega a nadie.
+- Los grupos que ya pasaban de 50 no pierden gente, pero no suman nueva.
+- `Perfiles.js` ahora es `Perfil.js` y `mismoPerfil` está en `src/compartido/`.
+- `docs/legal/`: lugar para la política de privacidad y las condiciones de uso, sin redactar.
+- Temario: tildado lo que ya está en el código.
+- Sin migraciones. Frontend: mostrar el mensaje del 409 y sumar un botón directo "Agregar amigos" en la pestaña Miembros del chat.
+
+## 2026-12-07 00:51 · Código organizado por módulo (sin cambios de comportamiento)
+- `src/modulos/<modulo>/` junta todo lo de cada tema, separado en `controllers/`, `services/`, `repositories/` (y `validadores/`, `errores/`, etc. donde hace falta): `cuenta`, `perfil`, `amistad`, `grupo`, `ranking`, `curso`, `cancion`.
+- Lo que usan todos está en `src/compartido/`. `src/database/` y `src/index.js` no se movieron.
+- Los tests siguen la misma forma (`tests/modulos/`, `tests/compartido/`).
+- `PerfilesRepository.js` ahora se llama `perfilRepository.js`.
+- CLAUDE.md actualizado con la nueva organización.
+- Sin cambios en rutas, respuestas ni Swagger. Sin migraciones. El frontend no tiene que hacer nada.
+- Las ramas anteriores a este cambio (como la de denunciar y bloquear) hay que rehacerlas sobre esta estructura.
+
+## 2026-12-06 18:51 · Mensajes de quien elimina: se vacían, no se borran (reemplaza esa parte de las dos entradas de abajo)
+- Al eliminar cuenta o perfil, sus mensajes de grupo (también las invitaciones a ranking) quedan sin texto y sin autor; el texto se borra de la base.
+- Cada mensaje y cada `ultimoMensaje` suman `eliminado` (`true`/`false`). Si es `true`: `contenido` vacío y `remitente` / `remitenteNombre` en null. `tipo` no cambia.
+- Los cursores `antes`/`despues` siguen funcionando.
+- Sin migraciones. El frontend lo muestra como "Usuario eliminado" y "Mensaje eliminado" (ya está en su `main`).
+
+## 2026-12-06 18:17 · Eliminar perfil borra de verdad
+- `DELETE /api/perfiles/:id` ya no desactiva el perfil: lo borra con su progreso, amistades, favoritas y mensajes. No se puede deshacer y su username queda libre.
+- Rankings y grupos vacíos: igual que al eliminar la cuenta.
+- Sin cambios en rutas ni respuestas. Sin migraciones. Swagger regenerado.
+- Los perfiles dados de baja antes de este cambio quedan como estaban.
+- Recomendado en el frontend: que el aviso diga qué se borra.
+
+## 2026-12-06 17:44 · Eliminar cuenta: mensajes y rankings
+- `DELETE /api/cuentas/yo` ahora borra también los mensajes de grupo de la cuenta (antes quedaban sin autor).
+- Rankings: igual que al salir de un grupo, pasan a otro participante o se borran si no queda nadie.
+- Todo va en una transacción y el token usado deja de aceptarse al instante.
+- Sin cambios en rutas ni respuestas. Sin migraciones. Sin cambios en el frontend.
+- Reglas decididas: un grupo sin integrantes se conserva oculto (la rama local `fix-grupos-huerfanos` no se integra). Cuando existan las denuncias, se guarda una copia anónima del mensaje denunciado por 90 días y se avisa en la app y en la política de privacidad.
+- Falta: la página web para pedir el borrado que exige Google Play.
+
 ## 2026-12-03 · El único admin no puede salir
 - `DELETE .../salir` responde 409 ("designá otro admin antes de salir") si sos el único admin y quedan integrantes. Si estás solo, podés salir.
 - Un grupo todavía puede quedar sin admins si el único admin elimina su perfil o su cuenta.
@@ -77,4 +199,25 @@ Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 - Rutas, campos y respuestas de éxito sin cambios. Sin migraciones.
 
 ## Pendiente
-- El tope de 50 integrantes se controla al crear y por cada tanda que se agrega, no sobre el total.
+- Probar denunciar y bloquear en dos celulares (por la API ya se probó el 08/12; el mail de aviso no).
+- Eliminar la cuenta desde la web: configurar la plantilla Magic Link, probar con cuentas reales y cargar la dirección en Play Console (`docs/despliegue.md`).
+- Al publicar en Render, mails de denuncias y consultas (el código ya está): crear una contraseña de aplicación en el Gmail que envía (https://myaccount.google.com/apppasswords, pide verificación en dos pasos), cargar `SMTP_USER`, `SMTP_PASS` y, si los recibe otra casilla, `MAIL_DESTINO`, y hacer una denuncia de prueba para ver que llegue.
+- Después de eso, activar el script que borra los mails de denuncias (`docs/moderacion.md`).
+- Denunciar grupos (nombre, foto, descripción): para después.
+- Redactar `docs/legal/` antes de publicar.
+- Si se suman mensajes sin texto (foto, audio), cambiar cómo se detecta un mensaje eliminado: hoy es "contenido vacío" (`grupo/helpers/mensajeEliminado.js`).
+- Vigilar las dependencias entre módulos para que no terminen en círculo a medida que la app crezca.
+- Confirmar de oído: tempos de Horse With No Name, Será, El fantasma y Cuando no estás, y compases de When I Was Your Man.
+- Probar los mensajes eliminados con dos celulares.
+- Confirmar el backend publicado (`https://api.melodika.app`).
+
+### Pendiente de la optimización (08/12)
+- Probar en el celular el cambio de contraseña, el borrado de foto, género y país y la campanita.
+- Probar los correos: confirmar cuenta, recuperar contraseña, eliminar desde la web, denuncia y contacto.
+- Revisar que el código de un correo solo sirva para la acción para la que se pidió (confirmar cuenta y eliminarla usan el mismo tipo).
+- Controles que todavía se hacen fuera de la transacción: invitar al ranking en "solo admins", enviar solicitud mientras te bloquean y "son amigos" al agregar miembros. La ventana es de milisegundos.
+- Eliminar la cuenta desde la web: una respuesta ilegible de Supabase se informa como enlace vencido, y una sesión abierta puede seguir respondiendo hasta 60 s.
+- Un nombre ofensivo guardado antes del filtro impide guardar cualquier cambio de ese perfil.
+- Sacar las fotos en base64 de las listas y paginar los listados.
+- Límite de intentos propio en inicio de sesión y recuperación: se decidió no hacerlo por ahora.
+- Confirmar en Render que la versión de Node sea la 22 y que el despliegue termine bien tras este push.

@@ -8,7 +8,7 @@ const verbos = (client) => client.llamadas.map((l) => l.sql);
 
 test('migraciones: todas las de la carpeta son nombres válidos', () => {
     const archivos = readdirSync(new URL('../../src/database/migrations/', import.meta.url)).filter((f) => f.endsWith('.sql'));
-    assert.ok(archivos.includes('018_ejercicios_clave.sql'));
+    assert.ok(archivos.includes('020_ejercicios_clave.sql'));
     for (const archivo of archivos) assert.ok(esNombreMigracionValido(archivo), archivo);
 });
 

@@ -45,24 +45,33 @@ Este repo trabaja junto con FRONTEND_MELODIKA, que puede tener su propio chat de
 - Una responsabilidad por archivo y por función; funciones cortas y con nombre claro (en español, como el resto del código).
 - No duplicar: reutilizar helpers, validadores y servicios existentes antes de crear nuevos.
 - Constantes en lugar de textos o números "mágicos" repetidos.
-- Cada archivo nuevo va en la carpeta de su capa.
+- El código se organiza por módulo (tema), no por capa:
+  - `src/modulos/<modulo>/`: todo lo de un tema (`cuenta`, `perfil`, `amistad`, `grupo`, `ranking`, `moderacion`, `curso`, `cancion`): con una subcarpeta por tipo de archivo:
+    - siempre: `controllers/`, `services/`, `repositories/` (aunque tengan un solo archivo).
+    - solo si hacen falta: `validadores/`, `errores/`, `entidades/`, `helpers/`, `transacciones/`, `paginas/`.
+    - ningún archivo suelto en la raíz del módulo.
+  - `src/compartido/`: solo lo que no pertenece a ningún tema (`middlewares/`, `errores/`, `validacion/`, `catchAsync`, etc.).
+  - `src/database/`: conexión, migraciones y seeds. `src/index.js` registra las rutas.
+- Cada archivo nuevo va en la carpeta de su módulo; los tests, en `tests/modulos/<modulo>/` o `tests/compartido/`.
+- En `src/compartido/`, crear una subcarpeta cuando haya tres o más archivos de la misma familia, o cuando cueste encontrar algo.
+- Los pasos internos que corren dentro de la transacción de otro repository (reciben el `client`) van en `src/modulos/<modulo>/transacciones/`.
 
-## 5. Arquitectura por capas (la existente)
-`controllers → services → repositories`
+## 5. Arquitectura por capas (dentro de cada módulo)
+`controllers → services → repositories` (la capa se reconoce por el nombre del archivo: `grupoController`, `grupoService`, `grupoRepository`)
 - **controllers**: solo reciben la petición, usan validadores, llaman al service y responden. Sin lógica de negocio ni SQL.
 - **services**: lógica de negocio y reglas (ej. `perfilService.validarAccesoPerfil(authId, perfilId)` para comprobar que el perfil es del usuario).
-- **repositories**: único lugar con SQL (`pool`, consultas parametrizadas `$1`), devuelven `entities`.
-- **middlewares/validadores**: validación de entrada.
+- **repositories**: único lugar con SQL (`pool`, consultas parametrizadas `$1`), devuelven entidades.
+- **validadores** (`validarDatosX.js`): validación de entrada.
 - Rutas async siempre envueltas en `catchAsync`; rutas protegidas con `verificarToken` y usuario en `req.user`.
 
 ## 6. Manejo de errores (seguir la práctica del proyecto)
 - **Controllers y services**: `throw new Error("Texto")` (con `.status` cuando corresponda, ver `cancionService`). Nunca escribir el mensaje final para el usuario ahí.
-- **Repositories**: `try/catch` + `manejarErrorDB(error, MENSAJES_ERROR_DB.X)`. Nada de textos sueltos: si falta la constante, agregarla en `src/helpers/manejoErrores/mensajesErrorDB.js`.
-- **Un mapper por módulo** en `src/helpers/mapperErrores/` (`cuentaErrores`, `cursoErrores`, `perfilErrores`, `amistadErrores`, `grupoErrores`, `cancionErrores`, `rankingErrores`). Traduce el texto lanzado (o el código de Postgres) a `{ codigoEstado, mensajeUsuario }`. Al lanzar un texto nuevo, agregar su caso en el mapper de SU módulo (no en el de otro, aunque cuelgue de la misma ruta).
-- Lo que se repite entre mappers (errores de conexión/ID inválido de la BD, errores de acceso al perfil) va en `mapperErrores/erroresComunes.js`; reutilizarlo en vez de copiar.
-- Módulo nuevo = mapper nuevo registrado en `resolveErrorMapper` de `src/middlewares/errorHandler.js` (las rutas más específicas van primero).
+- **Repositories**: `try/catch` + `manejarErrorDB(error, MENSAJES_ERROR_DB.X)`. Nada de textos sueltos: si falta la constante, agregarla en `src/compartido/errores/mensajesErrorDB.js`.
+- **Un mapper por módulo** en `src/modulos/<modulo>/errores/` (`cuentaErrores`, `cursoErrores`, `perfilErrores`, `amistadErrores`, `grupoErrores`, `cancionErrores`, `rankingErrores`, `moderacionErrores`). Traduce el texto lanzado (o el código de Postgres) a `{ codigoEstado, mensajeUsuario }`. Al lanzar un texto nuevo, agregar su caso en el mapper de SU módulo (no en el de otro, aunque cuelgue de la misma ruta).
+- Lo que se repite entre mappers (errores de conexión/ID inválido de la BD, errores de acceso al perfil) va en `src/compartido/errores/erroresComunes.js`; reutilizarlo en vez de copiar.
+- Módulo nuevo = mapper nuevo registrado en `resolveErrorMapper` de `src/compartido/middlewares/errorHandler.js` (las rutas más específicas van primero).
 - `errorHandler` es el único que responde los errores de controllers/services y el único que llama a `registrarErrorOculto` (log de depuración en consola; no se quita y no se repite en los mappers). No exponer detalles internos al usuario.
-- Los middlewares (validadores y `authMiddleware`) sí responden directo con `res.status(...).json({ success: false, message })`; es la práctica aceptada para ellos. Validaciones de entrada van en `middlewares/validadores/`, no dentro del controller.
+- Los middlewares (validadores y `authMiddleware`) sí responden directo con `res.status(...).json({ success: false, message })`; es la práctica aceptada para ellos. Validaciones de entrada van en los validadores del módulo (lo común, en `src/compartido/validacion/`), no dentro del controller.
 
 ## 7. Formato de respuestas (para el frontend)
 - Éxito: `res.status(status.OK | status.CREATED).json({ success: true, message: "...", data })` con `http-status-codes`, igual que los controllers actuales.
@@ -77,7 +86,7 @@ Se usa Supabase Auth (`signInWithPassword`, `supabase.auth.getUser(token)`). El 
 Validar toda entrada, consultas parametrizadas, secretos solo en `.env`, no loguear datos sensibles, comprobar que cada usuario solo accede a lo suyo.
 
 ## 10. Base de datos: migraciones y seeds
-- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `019_username_libre.sql`).
+- Todo cambio de tablas va en un archivo nuevo `src/database/migrations/NNN_descripcion.sql`, con el número siguiente al último (hoy el último es `021_username_libre.sql`).
 - Nunca editar una migración ya aplicada: si hay que corregir algo, crear una nueva.
 - Se aplica una por vez y en una transacción: `npm run migrar -- 011_descripcion.sql`. No hay registro de cuáles se aplicaron, así que avisar en la respuesta qué migración hay que correr.
 - Preferir cambios que no rompan datos existentes (`ADD COLUMN ... DEFAULT`, `IF NOT EXISTS`). Si una migración borra o transforma datos de usuarios, preguntar antes.
@@ -91,8 +100,8 @@ Si una tarea es larga o pesada (toca muchos archivos, tiene partes independiente
 
 **Cuándo usarlos**
 - Un módulo o endpoint nuevo completo: migración, repository, service, controller, validador, mapper de errores y Swagger.
-- Cambios que se repiten en varios módulos (por ejemplo, el mismo ajuste en todos los controllers o mappers).
-- Revisiones o búsquedas grandes: un subagente por capa (`controllers`, `services`, `repositories`) o por módulo.
+- Cambios que se repiten en varios módulos (por ejemplo, el mismo ajuste en todos los controllers o mappers), un subagente por módulo.
+- Revisiones o búsquedas grandes: un subagente por módulo (`src/modulos/`) o por capa.
 - Escribir mucho contenido nuevo (varios cursos o canciones): cada subagente redacta un curso siguiendo `docs/temario-definitivo.md` y lo devuelve como texto, y el agente principal es el único que lo pega en `cursosGuitarra.js` (es un solo archivo).
 
 **Cómo dividir**
@@ -110,6 +119,7 @@ El agente principal es el responsable del resultado: revisa lo que hizo cada sub
 ## 13. Flujo de trabajo
 - Leer el código existente antes de editar y seguir su estilo.
 - Cambios mínimos y enfocados en lo pedido.
+- Documentar los cambios relevantes (funcionalidad, endpoints, comportamiento o base de datos) en `ACTUALIZACIONES.md` en una entrada por tarea —sin anotar cada edición menor— con lo más nuevo arriba, fecha y hora, y aclarando si requiere migración o cambios en el frontend.
 - No hacer commits ni tocar `.env` salvo que se pida.
 - Ante ambigüedad, preguntar.
 

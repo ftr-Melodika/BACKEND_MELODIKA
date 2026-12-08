@@ -127,7 +127,7 @@ const clienteDeValidacion = ({ conClave = true, canciones = [], rechazadas = [] 
 test('validar: sin la columna clave dice qué migración correr', async () => {
     const { errores } = await validarCursos(clienteDeValidacion({ conClave: false }), [curso('c1', 1, [leccion('a', '1.1 · A')])]);
     assert.deepEqual(errores, [MENSAJE_FALTA_CLAVE]);
-    assert.match(errores[0], /018_ejercicios_clave\.sql/);
+    assert.match(errores[0], /020_ejercicios_clave\.sql/);
 });
 
 test('validar: canción que falta y práctica rechazada, con una sola consulta para todas las prácticas', async () => {

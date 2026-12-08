@@ -2,7 +2,7 @@
 // Revisa los cursos del archivo contra la base antes de cargarlos. Solo lee.
 import { cancionesDePractica } from './cursosGuitarra.js';
 
-export const MENSAJE_FALTA_CLAVE = 'Falta la columna ejercicios.clave: corré primero npm run migrar -- 018_ejercicios_clave.sql';
+export const MENSAJE_FALTA_CLAVE = 'Falta la columna ejercicios.clave: corré primero npm run migrar -- 020_ejercicios_clave.sql';
 const TIPOS_DE_MIGRACIONES = ['ritmo', 'consignas', 'notasAlAzar'];
 
 async function existeColumnaClave(client) {
