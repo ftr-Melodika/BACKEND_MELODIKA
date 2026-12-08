@@ -1,4 +1,5 @@
 import { rechazar, tieneNul, validarIdEnRuta, MENSAJE_ID_PERFIL_INVALIDO } from '../../../compartido/validacion/comunes.js';
+import { esOfensivo, mensajeOfensivo } from '../../../compartido/validacion/filtroOfensivo.js';
 
 const MAX_NOMBRE_RANKING = 40;
 
@@ -19,6 +20,9 @@ const validarEdicionRanking = (req, res, next) => {
     const nombreLimpio = typeof nombre === 'string' ? nombre.trim() || null : nombre;
     if (nombreLimpio && nombreLimpio.length > MAX_NOMBRE_RANKING) {
         return rechazar(res, `El nombre del ranking puede tener hasta ${MAX_NOMBRE_RANKING} caracteres.`);
+    }
+    if (esOfensivo(nombreLimpio)) {
+        return rechazar(res, mensajeOfensivo("El nombre del ranking"));
     }
     if (esPrivado !== undefined && typeof esPrivado !== 'boolean') {
         return rechazar(res, "esPrivado debe ser verdadero o falso.");

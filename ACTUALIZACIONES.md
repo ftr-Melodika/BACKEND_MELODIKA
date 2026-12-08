@@ -2,6 +2,13 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-07 22:13 · Filtro de palabras ofensivas
+- Si un texto tiene insultos graves, odio, contenido sexual explícito o amenazas, no se guarda: 400 "… tiene palabras que no están permitidas."
+- Se aplica al mensaje de grupo, al nombre y username del perfil, al nombre y descripción del grupo y al nombre del ranking.
+- Lo cotidiano ("boludo", "mierda") pasa. La lista se edita en `src/compartido/validacion/palabrasOfensivas.js`.
+- No revisa fotos ni lo que ya estaba guardado.
+- Sin migraciones. Rutas y campos sin cambios. Frontend: nada, ya muestra el mensaje.
+
 ## 2026-12-07 15:03 · El grupo no queda sin admin (rama `pendientes-lanzamiento`)
 - Si el único admin elimina su cuenta o su perfil, pasa a ser admin el integrante más antiguo.
 - Migración `019_fecha_ingreso_grupo.sql` aplicada (agrega `chat_participantes.created_at`).

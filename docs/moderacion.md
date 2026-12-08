@@ -45,6 +45,8 @@ JOIN auth.users u ON u.id = c.auth_id
 WHERE d.id = 'NUMERO';
 ```
 
+**Frenar una palabra nueva.** Si se repite un insulto que el filtro no frena, sumarlo a `src/compartido/validacion/palabrasOfensivas.js`, correr `npm test` y publicar el backend.
+
 ## 3. Cerrar la denuncia
 
 `revisada` si se actuó, `descartada` si no correspondía:

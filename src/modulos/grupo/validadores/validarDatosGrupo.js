@@ -1,5 +1,6 @@
 import validadores from '../../../compartido/validacion/validadores.js';
 import { rechazar, tieneNul, validarIdEnRuta } from '../../../compartido/validacion/comunes.js';
+import { esOfensivo, mensajeOfensivo } from '../../../compartido/validacion/filtroOfensivo.js';
 import { MAX_INTEGRANTES_GRUPO } from '../helpers/limitesGrupo.js';
 
 const LIMITE_POR_DEFECTO = 50;
@@ -29,6 +30,9 @@ const revisarNombre = (nombre) => {
     if (valor.length < MIN_NOMBRE_GRUPO || valor.length > MAX_NOMBRE_GRUPO) {
         return { error: `El nombre del grupo debe tener entre ${MIN_NOMBRE_GRUPO} y ${MAX_NOMBRE_GRUPO} caracteres.` };
     }
+    if (esOfensivo(valor)) {
+        return { error: mensajeOfensivo("El nombre del grupo") };
+    }
     return { valor };
 };
 
@@ -39,6 +43,9 @@ const revisarDescripcion = (descripcion) => {
     const valor = descripcion?.trim() || null;
     if (valor && valor.length > MAX_DESCRIPCION_GRUPO) {
         return { error: `La descripción puede tener hasta ${MAX_DESCRIPCION_GRUPO} caracteres.` };
+    }
+    if (esOfensivo(valor)) {
+        return { error: mensajeOfensivo("La descripción") };
     }
     return { valor };
 };
@@ -198,6 +205,9 @@ const validarDatosMensajeGrupo = (req, res, next) => {
     const contenidoLimpio = contenido.trim();
     if (contenidoLimpio.length < 1 || contenidoLimpio.length > MAX_MENSAJE_GRUPO) {
         return rechazar(res, `El mensaje debe tener entre 1 y ${MAX_MENSAJE_GRUPO} caracteres.`);
+    }
+    if (esOfensivo(contenidoLimpio)) {
+        return rechazar(res, mensajeOfensivo("Tu mensaje"));
     }
 
     req.body = { contenido: contenidoLimpio };

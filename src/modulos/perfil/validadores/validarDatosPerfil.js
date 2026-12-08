@@ -1,6 +1,7 @@
 import StatusCodes from 'http-status-codes';
 import validadores from '../../../compartido/validacion/validadores.js';
 import { rechazar, validarIdEnRuta } from '../../../compartido/validacion/comunes.js';
+import { esOfensivo, mensajeOfensivo } from '../../../compartido/validacion/filtroOfensivo.js';
 
 const MIN_MENSAJE = 10;
 const MAX_MENSAJE = 2000;
@@ -33,6 +34,13 @@ const validarDatosCrearPerfil = (req, res, next) => {
     // 3. Validar formato del Username
     if (!validadores.esUsernameValido(username)) {
         return rechazar(res, 'El username debe tener entre 3 y 20 caracteres. Solo letras, números o guiones bajos.');
+    }
+
+    if (esOfensivo(nombre)) {
+        return rechazar(res, mensajeOfensivo('El nombre'));
+    }
+    if (esOfensivo(username)) {
+        return rechazar(res, mensajeOfensivo('El username'));
     }
 
     // 4. Validar formato del País (solo si el usuario lo envió, ya que asumo es opcional)
@@ -74,6 +82,9 @@ const validarDatosActualizarPerfil = (req, res, next) => {
     // Solo validamos los campos que el usuario mande
     if (nombre && !validadores.esNombreValido(nombre)) {
         return rechazar(res, 'El nombre debe tener al menos 3 letras y no contener números ni símbolos.');
+    }
+    if (esOfensivo(nombre)) {
+        return rechazar(res, mensajeOfensivo('El nombre'));
     }
     
     if (pais && !validadores.esPaisValido(pais)) {
