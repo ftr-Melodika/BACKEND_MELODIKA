@@ -35,12 +35,13 @@ describe('AmistadRepository.obtenerPorId', () => {
 });
 
 describe('AmistadRepository.obtenerEntre', () => {
-    test('busca el par en ambos sentidos con ($1, $2)', async () => {
+    test('busca el par en cualquier sentido, con las expresiones del índice, con ($1, $2)', async () => {
         const f = { id: 'a1', estado: 'aceptada' };
         pool.responder(/LIMIT 1/, { rows: [f] });
         assert.deepEqual(await repo.obtenerEntre('p1', 'p2'), f);
         assert.deepEqual(pool.llamadas[0].params, ['p1', 'p2']);
-        assert.match(pool.llamadas[0].sql, /perfil_1_id = \$1 AND perfil_2_id = \$2.*perfil_1_id = \$2 AND perfil_2_id = \$1/s);
+        assert.match(pool.llamadas[0].sql, /LEAST\(perfil_1_id, perfil_2_id\) = LEAST\(\$1::uuid, \$2::uuid\)/);
+        assert.match(pool.llamadas[0].sql, /GREATEST\(perfil_1_id, perfil_2_id\) = GREATEST\(\$1::uuid, \$2::uuid\)/);
     });
     test('null si no hay relación', async () => {
         assert.equal(await repo.obtenerEntre('p1', 'p2'), null);

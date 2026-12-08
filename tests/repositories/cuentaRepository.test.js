@@ -16,14 +16,10 @@ beforeEach(() => pool.reiniciar());
 
 describe('CuentaRepository.encontrarPorAuthId', () => {
     test('mapea la fila a la entidad Cuenta y consulta con $1', async () => {
-        pool.responder(/FROM cuentas/, { rows: [{
-            id: 'c1', auth_id: 'u1', nombre: 'Ana', apellido: 'P', telefono: '123', plan_premium: true, rol: 'admin',
-        }] });
+        pool.responder(/FROM cuentas/, { rows: [{ id: 'c1', auth_id: 'u1' }] });
         const r = await repo.encontrarPorAuthId('u1');
         assert.ok(r instanceof Cuenta);
-        assert.deepEqual({ ...r }, {
-            id: 'c1', authId: 'u1', nombre: 'Ana', apellido: 'P', telefono: '123', planPremium: true, rol: 'admin',
-        });
+        assert.deepEqual({ ...r }, { id: 'c1', authId: 'u1' });
         assert.deepEqual(pool.llamadas[0].params, ['u1']);
         assert.match(pool.llamadas[0].sql, /WHERE auth_id = \$1/);
     });
@@ -38,18 +34,32 @@ describe('CuentaRepository.encontrarPorAuthId', () => {
             return true;
         });
     });
-    test('un error con el texto "No hay usuarios asignados" se relanza tal cual', async () => {
-        const original = new Error('No hay usuarios asignados');
-        pool.responder(/FROM cuentas/, original);
-        await assert.rejects(() => repo.encontrarPorAuthId('u1'), e => e === original);
-    });
 });
 
 describe('CuentaRepository.eliminarPorAuthId', () => {
+    const posicion = (patron) => pool.llamadas.findIndex((l) => patron.test(l.sql));
+
     test('borra de auth.users con $1 y no devuelve nada', async () => {
         assert.equal(await repo.eliminarPorAuthId('u1'), undefined);
-        assert.match(pool.llamadas[0].sql, /DELETE FROM auth\.users WHERE id = \$1/);
-        assert.deepEqual(pool.llamadas[0].params, ['u1']);
+        const baja = pool.llamadas[posicion(/DELETE FROM auth\.users WHERE id = \$1/)];
+        assert.deepEqual(baja.params, ['u1']);
+        assert.equal(pool.llamadas.at(-1).sql, 'COMMIT');
+        assert.equal(posicion(/chat_participantes|ranking/), -1, 'sin perfiles no hay nada que entregar');
+    });
+
+    test('antes de borrar releva administradores y retira cada perfil de sus rankings, en una transacción', async () => {
+        pool.responder(/FROM perfiles p\s+JOIN cuentas/, { rows: [{ id: 'p1' }, { id: 'p2' }] });
+        pool.responder(/UNION/, { rows: [{ chat_id: 'g1', perfil_id: 'p1' }, { chat_id: 'g1', perfil_id: 'p2' }] });
+        pool.responder(/FROM grupo_rankings WHERE chat_id = \$1 FOR UPDATE/, { rows: [{ es_privado: false }] });
+        await repo.eliminarPorAuthId('u1');
+
+        const relevo = posicion(/UPDATE chat_participantes SET rol/);
+        const baja = posicion(/DELETE FROM auth\.users/);
+        assert.deepEqual(pool.llamadas[relevo].params[0], ['p1', 'p2']);
+        const retiros = pool.llamadas.filter((l) => /DELETE FROM ranking_participantes/.test(l.sql));
+        assert.deepEqual(retiros.map((l) => l.params), [['g1', 'p1'], ['g1', 'p2']]);
+        assert.equal(pool.llamadas[0].sql, 'BEGIN');
+        assert.ok(relevo < baja && posicion(/DELETE FROM ranking_participantes/) < baja);
     });
     test('traduce el error de BD', async () => {
         pool.responder(/DELETE FROM auth\.users/, errorBD());

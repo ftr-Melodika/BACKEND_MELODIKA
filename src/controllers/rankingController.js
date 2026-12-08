@@ -40,7 +40,7 @@ router.get("/:id/grupos/:grupoId/ranking", verificarToken, validarIdPerfil, vali
 router.post("/:id/grupos/:grupoId/ranking", verificarToken, validarIdPerfil, validarGrupoId, catchAsync(async (req, res) => {
 
     /* #swagger.tags = ['Rankings']
-       #swagger.summary = 'Invitar al grupo a un ranking: lo crea, suma a quien invita y manda la invitación al chat' */
+       #swagger.summary = 'Invitar al grupo a un ranking: lo crea, suma a quien invita y manda la invitación al chat (si solo los admins envían, solo un admin)' */
 
     const datos = await rankingService.invitar(req.user.id, req.params.id, req.params.grupoId);
 

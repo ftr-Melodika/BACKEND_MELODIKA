@@ -2,6 +2,8 @@ import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
 import { bloquearRanking, retirarDeRanking } from './retiroRanking.js';
 import { SQL_RACHA_VIGENTE } from './PerfilesRepository.js';
+import { bloquearGrupo, insertarMensaje } from './chatGrupo.js';
+import { joinMiembroActivo } from './miembrosActivos.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
 
@@ -19,8 +21,7 @@ const POSICIONES = `
            )::int AS posicion,
            COUNT(*) OVER (PARTITION BY rp.chat_id)::int AS total
     FROM ranking_participantes rp
-    JOIN chat_participantes cp ON cp.chat_id = rp.chat_id AND cp.perfil_id = rp.perfil_id
-    JOIN perfiles p ON p.id = rp.perfil_id AND p.activo = true
+    ${joinMiembroActivo('rp')}
 `;
 
 const SQL_AGREGAR_PARTICIPANTE = `
@@ -33,8 +34,7 @@ const SQL_AGREGAR_PARTICIPANTE = `
 const SOLICITUDES_VIGENTES = `
     SELECT rs.perfil_id, rs.created_at, p.username, p.avatar_url
     FROM ranking_solicitudes rs
-    JOIN chat_participantes cp ON cp.chat_id = rs.chat_id AND cp.perfil_id = rs.perfil_id
-    JOIN perfiles p ON p.id = rs.perfil_id AND p.activo = true
+    ${joinMiembroActivo('rs')}
     WHERE rs.chat_id = $1
 `;
 
@@ -57,7 +57,10 @@ class RankingRepository {
     async listarDePerfil(perfilId) {
         try {
             const resultado = await pool.query(
-                `WITH posiciones AS (${POSICIONES})
+                // El filtro va adentro: así solo se numeran los rankings donde participa, no todos
+                `WITH posiciones AS (${POSICIONES}
+                     WHERE rp.chat_id IN (SELECT chat_id FROM ranking_participantes WHERE perfil_id = $1)
+                 )
                  SELECT c.id AS grupo_id, c.nombre AS grupo_nombre,
                         COALESCE(gr.nombre, c.nombre) AS ranking_nombre,
                         pos.total AS total_participantes, pos.posicion AS mi_posicion
@@ -116,6 +119,8 @@ class RankingRepository {
     async crearConInvitacion(grupoId, perfilId) {
         try {
             return await enTransaccion(async (client) => {
+                // La invitación es un mensaje del chat: se bloquea el grupo antes de tocar el ranking
+                await bloquearGrupo(client, grupoId);
                 const creado = await client.query(
                     `INSERT INTO grupo_rankings (chat_id, creador_id)
                      VALUES ($1, $2)
@@ -130,11 +135,12 @@ class RankingRepository {
                     'INSERT INTO ranking_participantes (chat_id, perfil_id) VALUES ($1, $2)',
                     [grupoId, perfilId]
                 );
-                await client.query(
-                    `INSERT INTO mensajes (chat_id, remitente_id, contenido, tipo)
-                     VALUES ($1, $2, $3, $4)`,
-                    [grupoId, perfilId, CONTENIDO_INVITACION, TIPO_MENSAJE_INVITACION]
-                );
+                await insertarMensaje(client, {
+                    grupoId,
+                    remitenteId: perfilId,
+                    contenido: CONTENIDO_INVITACION,
+                    tipo: TIPO_MENSAJE_INVITACION,
+                });
                 return true;
             });
         } catch (error) {
@@ -188,15 +194,15 @@ class RankingRepository {
     async actualizar(grupoId, { nombre, esPrivado }) {
         try {
             await enTransaccion(async (client) => {
-                const resultado = await client.query(
+                await client.query(
                     `UPDATE grupo_rankings
                      SET nombre = CASE WHEN $2::boolean THEN $3::text ELSE nombre END,
                          es_privado = COALESCE($4::boolean, es_privado)
-                     WHERE chat_id = $1
-                     RETURNING es_privado`,
+                     WHERE chat_id = $1`,
                     [grupoId, nombre !== undefined, nombre ?? null, esPrivado ?? null]
                 );
-                if (resultado.rows[0]?.es_privado === false) {
+                // Solo al pasar a público puede haber solicitudes que admitir
+                if (esPrivado === false) {
                     await admitirPendientes(client, grupoId);
                 }
             });

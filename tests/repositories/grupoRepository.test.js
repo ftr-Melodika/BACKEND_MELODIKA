@@ -105,6 +105,11 @@ describe('GrupoRepository.listarMiembros', () => {
 });
 
 describe('GrupoRepository.quitarMiembro', () => {
+    test('bloquea el grupo sin frenar a quien solo lo referencia (FOR NO KEY UPDATE)', async () => {
+        await repo.quitarMiembro('g1', 'p1');
+        assert.match(pool.llamadas[1].sql, /FROM chats WHERE id = \$1 FOR NO KEY UPDATE/);
+        assert.deepEqual(pool.llamadas[1].params, ['g1']);
+    });
     test('quitar borra con ($1 grupo, $2 perfil) dentro de una transacción', async () => {
         assert.deepEqual(await repo.quitarMiembro('g1', 'p1'), { unicoAdmin: false });
         const borrado = pool.llamadas.find(l => /DELETE FROM chat_participantes/.test(l.sql));
@@ -173,17 +178,28 @@ describe('GrupoRepository mensajes', () => {
         await repo.listarMensajesRecientes('g1', 20);
         assert.deepEqual(pool.llamadas[0].params, ['g1', 20, null]);
     });
-    test('listarMensajesPosteriores usa ($1, $2, $3) y orden ascendente', async () => {
-        pool.responder(/FROM mensajes m/, { rows: [{ id: 'm6' }] });
-        assert.deepEqual(await repo.listarMensajesPosteriores('g1', 10, 'm5'), [{ id: 'm6' }]);
+    test('listarMensajesPosteriores usa ($1, $2, $3), orden ascendente y una sola consulta', async () => {
+        pool.responder(/FROM mensajes m/, { rows: [{ id: 'm6', hay_anteriores: true }] });
+        assert.deepEqual(await repo.listarMensajesPosteriores('g1', 10, 'm5'),
+            { filas: [{ id: 'm6', hay_anteriores: true }], hayAnteriores: true });
+        assert.equal(pool.llamadas.length, 1);
         assert.deepEqual(pool.llamadas[0].params, ['g1', 10, 'm5']);
         assert.match(pool.llamadas[0].sql, /ORDER BY m\.created_at ASC, m\.id ASC/);
+        assert.match(pool.llamadas[0].sql, /WHERE id = \$3 AND chat_id = \$1/);
     });
-    test('crearMensaje inserta (grupo, remitente, contenido) y devuelve la fila creada', async () => {
+    test('listarMensajesPosteriores sin mensajes nuevos devuelve lista vacía', async () => {
+        pool.responder(/FROM mensajes m/, { rows: [{ id: null, hay_anteriores: false }] });
+        assert.deepEqual(await repo.listarMensajesPosteriores('g1', 10, 'm5'), { filas: [], hayAnteriores: false });
+    });
+    test('listarMensajesPosteriores devuelve null si la referencia no es de este chat', async () => {
+        assert.equal(await repo.listarMensajesPosteriores('g1', 10, 'ajeno'), null);
+    });
+    test('crearMensaje toma turno en el chat, pone la hora al insertar y devuelve la fila creada', async () => {
         const f = { id: 'm1', tipo: 'texto', contenido: 'hola', created_at: 'x', remitente_id: 'p1' };
         pool.responder(/INSERT INTO mensajes/, { rows: [f] });
         assert.deepEqual(await repo.crearMensaje('g1', 'p1', 'hola'), f);
-        assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1', 'hola']);
+        assert.deepEqual(pool.llamadas[0].params, ['g1', 'p1', 'hola', 'texto']);
+        assert.match(pool.llamadas[0].sql, /FOR NO KEY UPDATE[\s\S]*INSERT INTO mensajes[\s\S]*clock_timestamp\(\)/);
         assert.doesNotMatch(pool.llamadas[0].sql, /hola/);
     });
     test('los tres traducen el error de BD', async () => {

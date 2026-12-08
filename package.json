@@ -16,19 +16,14 @@
     "migrar": "node src/database/migrations/aplicar.js"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.107.0",
-    "bcrypt": "^6.0.0",
     "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "http-status-codes": "^2.3.0",
-    "jsonwebtoken": "^9.0.3",
     "nodemailer": "^10.6.1",
     "pg": "^8.21.0",
-    "postgres": "^3.4.9",
-    "supabase": "^2.104.0",
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {

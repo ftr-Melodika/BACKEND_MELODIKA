@@ -34,7 +34,7 @@ const doc = {
         fecha_nacimiento: "2005-11-18",
         genero: "Masculino",
         pais: "Argentina",
-        avatarUrl: "https://ejemplo.com/avatar.jpg",
+        avatarUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
         esZurdo: false
       },
       ActualizarPerfil: {
@@ -42,9 +42,10 @@ const doc = {
         fecha_nacimiento: "2005-11-18",
         genero: "Masculino",
         pais: "Uruguay",
-        avatarUrl: "https://ejemplo.com/avatar2.jpg",
+        avatarUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
         esPublico: true,
-        esZurdo: false
+        esZurdo: false,
+        quitar: []
       },
       EnviarSolicitud: {
         destinoId: "uuid-del-perfil-destino",

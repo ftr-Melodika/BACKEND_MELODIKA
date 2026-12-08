@@ -7,6 +7,16 @@ import { validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida 
 
 const router = Router();
 
+const MENSAJE_LECCION_COMPLETADA = "¡Ejercicio completado!";
+const MENSAJE_LECCION_OMITIDA = "Lección omitida.";
+const MENSAJE_LECCION_YA_HECHA = "Ya habías completado esta lección.";
+
+// Pedir "omitir" una lección que ya estaba hecha no la omite ni la completa de nuevo
+function mensajeDeLeccion({ omitir, omitida }) {
+    if (omitida) return MENSAJE_LECCION_OMITIDA;
+    return omitir ? MENSAJE_LECCION_YA_HECHA : MENSAJE_LECCION_COMPLETADA;
+}
+
 // GET: Lista todos los cursos del perfil
 router.get("/perfil/:perfilId", verificarToken, validarPerfilIdCurso, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
@@ -63,7 +73,7 @@ router.get("/perfil/:perfilId/curso/:cursoId", verificarToken, validarPerfilIdCu
 router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", verificarToken, validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
        #swagger.summary = 'Completar lección / ejercicio'
-       #swagger.description = 'Body opcional: { "omitida": true } saltea la lección: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez.' */
+       #swagger.description = 'Body opcional: { "omitida": true } saltea la lección: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez. Errores: 403 si el curso o la lección están bloqueados; 400 con codigo "LECCION_YA_COMPLETADA" si el XP ya estaba reclamado.' */
     
     const authId = req.user.id;
     const { perfilId, cursoId, leccionId } = req.params;
@@ -75,7 +85,7 @@ router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", v
 
     return res.status(status.OK).json({
         success: true,
-        message: resultado.omitida ? "Lección omitida." : "¡Ejercicio completado!",
+        message: mensajeDeLeccion({ omitir, omitida: resultado.omitida }),
         data: {
             xpGanada: resultado.xpGanada,
             xpTotal: resultado.xpTotal,

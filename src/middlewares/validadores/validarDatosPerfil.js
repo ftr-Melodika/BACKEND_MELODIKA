@@ -1,20 +1,43 @@
-import StatusCodes from 'http-status-codes';
 import validadores from '../../helpers/validadores.js';
-import { rechazar, validarIdEnRuta } from './comunes.js';
+import { CAMPOS_QUITABLES } from '../../helpers/camposQuitables.js';
+import { rechazar, tieneNul, validarIdEnRuta, mensajeNombreInvalido } from './comunes.js';
 
 const MIN_MENSAJE = 10;
 const MAX_MENSAJE = 2000;
 const MAX_CATEGORIA = 50;
 const MAX_NOMBRE_CONTACTO = 100;
 const MAX_EMAIL = 254;
-const LARGO_TOKEN_INVITACION = 22;
-const FORMATO_TOKEN_INVITACION = new RegExp(`^[A-Za-z0-9_-]{${LARGO_TOKEN_INVITACION}}$`);
+
+const MENSAJE_FOTO_INVALIDA = 'La foto de perfil no es válida o es demasiado grande.';
+
+// esZurdo es opcional; devuelve el texto del error o null
+const revisarEsZurdo = (esZurdo) =>
+    esZurdo !== undefined && typeof esZurdo !== 'boolean' ? 'esZurdo debe ser verdadero o falso.' : null;
+
+// País, fecha y género son opcionales al crear y al editar; devuelve el texto del primer error o null
+const revisarCamposOpcionalesPerfil = ({ pais, fecha_nacimiento, genero }) => {
+    if (pais && !validadores.esPaisValido(pais)) return 'El formato del país no es válido.';
+    if (fecha_nacimiento && !validadores.esFechaValida(fecha_nacimiento)) return 'Formato de fecha inválido (debe ser AAAA-MM-DD).';
+    if (genero && !validadores.esGeneroValido(genero)) return 'Género no válido.';
+    return null;
+};
+
+// `quitar` es opcional: la lista de datos que la persona pidió borrar
+const revisarQuitar = (quitar) => {
+    if (quitar === undefined) return null;
+    const valido = Array.isArray(quitar) && quitar.every((campo) => CAMPOS_QUITABLES.includes(campo));
+    return valido ? null : `quitar solo admite estos campos: ${CAMPOS_QUITABLES.join(', ')}.`;
+};
+
+// null y "" significan "sin foto nueva"
+const traeFoto = (avatarUrl) => avatarUrl !== undefined && avatarUrl !== null && avatarUrl !== '';
 
 const validarDatosCrearPerfil = (req, res, next) => {
-    const { nombre, username, pais, fecha_nacimiento, genero, esZurdo } = req.body ?? {};
+    const { nombre, username, pais, avatarUrl, esZurdo } = req.body ?? {};
 
-    if (esZurdo !== undefined && typeof esZurdo !== 'boolean') {
-        return rechazar(res, 'esZurdo debe ser verdadero o falso.');
+    const errorZurdo = revisarEsZurdo(esZurdo);
+    if (errorZurdo) {
+        return rechazar(res, errorZurdo);
     }
 
     if (!nombre) {
@@ -27,7 +50,7 @@ const validarDatosCrearPerfil = (req, res, next) => {
     
     // 2. Validar formato del Nombre usando tu helper existente
     if (!validadores.esNombreValido(nombre)) {
-        return rechazar(res, 'El nombre debe tener al menos 3 letras y no contener números ni símbolos.');
+        return rechazar(res, mensajeNombreInvalido('nombre'));
     }
 
     // 3. Validar formato del Username
@@ -35,17 +58,14 @@ const validarDatosCrearPerfil = (req, res, next) => {
         return rechazar(res, 'El username debe tener entre 3 y 20 caracteres. Solo letras, números o guiones bajos.');
     }
 
-    // 4. Validar formato del País (solo si el usuario lo envió, ya que asumo es opcional)
-    if (pais && !validadores.esPaisValido(pais)) {
-        return rechazar(res, 'El formato del país no es válido.');
+    // 4. Campos opcionales
+    const errorOpcionales = revisarCamposOpcionalesPerfil(req.body);
+    if (errorOpcionales) {
+        return rechazar(res, errorOpcionales);
     }
 
-    if (fecha_nacimiento && !validadores.esFechaValida(fecha_nacimiento)) {
-        return rechazar(res, 'Formato de fecha inválido (debe ser AAAA-MM-DD).');
-    }
-
-    if (genero && !validadores.esGeneroValido(genero)) {
-        return rechazar(res, 'Género no válido.');
+    if (traeFoto(avatarUrl) && !validadores.esFotoPerfilValida(avatarUrl)) {
+        return rechazar(res, MENSAJE_FOTO_INVALIDA);
     }
 
     // 5. Limpieza de datos (Opcional pero muy recomendado)
@@ -61,10 +81,11 @@ const validarDatosCrearPerfil = (req, res, next) => {
 
 const validarDatosActualizarPerfil = (req, res, next) => {
     req.body ??= {}; // sin body, los campos opcionales quedan sin enviar
-    const { nombre, pais, fecha_nacimiento, genero, esPublico, esZurdo } = req.body;
+    const { nombre, pais, avatarUrl, esPublico, esZurdo } = req.body;
 
-    if (esZurdo !== undefined && typeof esZurdo !== 'boolean') {
-        return rechazar(res, 'esZurdo debe ser verdadero o falso.');
+    const errorZurdo = revisarEsZurdo(esZurdo);
+    if (errorZurdo) {
+        return rechazar(res, errorZurdo);
     }
 
     if (esPublico !== undefined && typeof esPublico !== 'boolean') {
@@ -73,19 +94,17 @@ const validarDatosActualizarPerfil = (req, res, next) => {
 
     // Solo validamos los campos que el usuario mande
     if (nombre && !validadores.esNombreValido(nombre)) {
-        return rechazar(res, 'El nombre debe tener al menos 3 letras y no contener números ni símbolos.');
-    }
-    
-    if (pais && !validadores.esPaisValido(pais)) {
-        return rechazar(res, 'El formato del país no es válido.');
+        return rechazar(res, mensajeNombreInvalido('nombre'));
     }
 
-    if (fecha_nacimiento && !validadores.esFechaValida(fecha_nacimiento)) {
-        return rechazar(res, 'Formato de fecha inválido (debe ser AAAA-MM-DD).');
+    const errorOpcionales = revisarCamposOpcionalesPerfil(req.body) ?? revisarQuitar(req.body.quitar);
+    if (errorOpcionales) {
+        return rechazar(res, errorOpcionales);
     }
 
-    if (genero && !validadores.esGeneroValido(genero)) {
-        return rechazar(res, 'Género no válido.');
+    // Acá solo el tipo: la app reenvía la foto que ya tiene guardada, y eso lo comprueba el service
+    if (traeFoto(avatarUrl) && (typeof avatarUrl !== 'string' || tieneNul(avatarUrl))) {
+        return rechazar(res, MENSAJE_FOTO_INVALIDA);
     }
 
     if (nombre) req.body.nombre = nombre.trim();
@@ -117,7 +136,7 @@ const validarDatosMensaje = (req, res, next) => {
         return rechazar(res, 'El nombre no es válido.');
     }
 
-    if (email !== undefined && (typeof email !== 'string' || email.length > MAX_EMAIL || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
+    if (email !== undefined && (typeof email !== 'string' || email.length > MAX_EMAIL || !validadores.esEmailValido(email.trim()))) {
         return rechazar(res, 'El email no es válido.');
     }
 
@@ -128,60 +147,10 @@ const validarDatosMensaje = (req, res, next) => {
 };
 
 const validarIdPerfil = validarIdEnRuta('id', "El formato del ID no es válido.");
-const validarOtroIdPerfil = validarIdEnRuta('otroId', "El formato del ID no es válido.");
-const validarAmistadId = validarIdEnRuta('amistadId', "El formato del ID de la solicitud no es válido.");
-
-// Token de invitación: 22 caracteres base64url
-const esTokenInvitacionValido = (token) => typeof token === 'string' && FORMATO_TOKEN_INVITACION.test(token);
-
-const estaPresente = (valor) => valor !== undefined && valor !== null;
-
-// El destino se indica con uno solo de: destinoId, username o token (de un link de invitación)
-const validarDatosSolicitud = (req, res, next) => {
-    const { destinoId, username, token } = req.body ?? {};
-
-    const indicados = [destinoId, username, token].filter(estaPresente).length;
-    if (indicados !== 1) {
-        return rechazar(res, "Indicá a quién enviar la solicitud: destinoId, username o token (solo uno).");
-    }
-    if (estaPresente(destinoId) && (typeof destinoId !== 'string' || !validadores.esIdValido(destinoId))) {
-        return rechazar(res, "El perfil de destino no es válido.");
-    }
-    if (estaPresente(username) && (typeof username !== 'string' || !validadores.esUsernameValido(username))) {
-        return rechazar(res, "El username no es válido.");
-    }
-    if (estaPresente(token) && !esTokenInvitacionValido(token)) {
-        return rechazar(res, "El link de invitación no es válido.");
-    }
-
-    req.body = estaPresente(username) ? { username: username.trim() } : { destinoId, token };
-    next();
-};
-
-// Un token mal formado no puede existir: se responde igual que uno inexistente
-const validarTokenInvitacion = (req, res, next) => {
-    if (!esTokenInvitacionValido(req.params.token)) {
-        return res.status(StatusCodes.NOT_FOUND).json({ success: false, message: "Este link de invitación no es válido o ya fue reemplazado." });
-    }
-    next();
-};
-
-const validarAccionSolicitud = (req, res, next) => {
-    const { accion } = req.body ?? {};
-    if (accion !== 'aceptar' && accion !== 'rechazar') {
-        return rechazar(res, "La acción debe ser 'aceptar' o 'rechazar'.");
-    }
-    next();
-};
 
 export {
     validarDatosCrearPerfil,
     validarDatosActualizarPerfil,
     validarIdPerfil,
     validarDatosMensaje,
-    validarOtroIdPerfil,
-    validarAmistadId,
-    validarDatosSolicitud,
-    validarAccionSolicitud,
-    validarTokenInvitacion,
 };

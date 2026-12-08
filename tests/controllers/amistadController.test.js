@@ -2,7 +2,7 @@ import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as h from '../_ayudas/appControlador.js';
 
-const amistad = h.servicioFalso(['obtenerPerfilSocial', 'enviarSolicitud', 'listarSolicitudes', 'responderSolicitud', 'eliminarAmistad', 'listarAmigos']);
+const amistad = h.servicioFalso(['obtenerPerfilSocial', 'enviarSolicitud', 'listarSolicitudes', 'contarSolicitudes', 'responderSolicitud', 'eliminarAmistad', 'listarAmigos']);
 const invitacion = h.servicioFalso(['obtenerMiInvitacion', 'regenerarInvitacion', 'verInvitacion']);
 h.mockearModulo(mock, 'services/amistadService.js', { defaultExport: amistad });
 h.mockearModulo(mock, 'services/invitacionAmistadService.js', { defaultExport: invitacion });
@@ -105,7 +105,7 @@ test('POST :id/solicitudes: errores de negocio -> mapAmistadError', async () => 
     fallar(amistad, 'enviarSolicitud', new Error('No podés enviarte una solicitud a vos mismo'));
     r = await app.pedir('POST', `${base}/solicitudes`, { body: { destinoId: OTRO } });
     assert.equal(r.status, 400);
-    fallar(amistad, 'enviarSolicitud', Object.assign(new Error('dup'), { code: '23505' }));
+    fallar(amistad, 'enviarSolicitud', new Error('Ya existe una solicitud o amistad con este perfil'));
     r = await app.pedir('POST', `${base}/solicitudes`, { body: { destinoId: OTRO } });
     assert.equal(r.status, 409);
     assert.equal(r.json.message, 'Ya existe una solicitud o amistad con este perfil.');
@@ -142,10 +142,11 @@ test('PUT :id/solicitudes/:amistadId: solo el receptor puede responder -> 403', 
     assert.equal(r.status, 403);
 });
 
-test('DELETE :id/amistades/:amistadId: 200 sin campo data', async () => {
+test('DELETE :id/amistades/:amistadId: 200 con el id eliminado en data', async () => {
+    responder(amistad, 'eliminarAmistad', { amistadId: OTRO });
     const r = await app.pedir('DELETE', `${base}/amistades/${OTRO}`);
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { success: true, message: 'Eliminada correctamente.' });
+    assert.deepEqual(r.json, { success: true, message: 'Eliminada correctamente.', data: { amistadId: OTRO } });
     assert.deepEqual(llamada(amistad, 'eliminarAmistad'), [h.USUARIO.id, P, OTRO]);
 });
 
@@ -188,4 +189,11 @@ test('todas las rutas piden token -> 401', async () => {
         const r = await app.pedir(m, base + ruta, { token: null, body: m === 'GET' || m === 'DELETE' ? undefined : {} });
         assert.equal(r.status, 401, `${m} ${ruta}`);
     }
+});
+
+test('GET :id/solicitudes/conteo -> 200 con la cantidad', async () => {
+    amistad.contarSolicitudes.mock.mockImplementationOnce(async () => ({ recibidas: 3 }));
+    const r = await app.pedir('GET', `${base}/solicitudes/conteo`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { success: true, message: 'Cantidad de solicitudes obtenida correctamente.', data: { recibidas: 3 } });
 });

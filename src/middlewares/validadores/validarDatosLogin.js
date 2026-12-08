@@ -10,6 +10,7 @@ const validarLogin = (req, res, next) => {
     if (!validadores.tienePassword(password)) {
         return rechazar(res, "Contraseña mal ingresada");
     }
+    req.body.email = email.trim();
     next();
 };
 

@@ -5,6 +5,8 @@ import * as h from '../_ayudas/appControlador.js';
 const servicio = h.servicioFalso(['listarMisGrupos', 'crearGrupo', 'obtenerGrupo', 'salir', 'listarMensajes', 'enviarMensaje']);
 h.mockearModulo(mock, 'services/grupoService.js', { defaultExport: servicio });
 h.mockearSupabase(mock);
+// grupoAdminService no se simula: sin esto, importar el router abre la base real
+mock.module(new URL('../../src/database/db.js', import.meta.url).href, { namedExports: { pool: {} } });
 const router = (await import(h.rutaSrc('controllers/grupoController.js'))).default;
 let app;
 before(async () => { app = await h.levantarApp('/api/perfiles', router); });
@@ -124,6 +126,7 @@ test('GET mensajes: no ser miembro -> 403', async () => {
     fallar('listarMensajes', new Error('No sos miembro de este grupo'));
     const r = await app.pedir('GET', `${base}/${G}/mensajes`);
     assert.equal(r.status, 403);
+    assert.deepEqual(r.json, { success: false, message: 'No formás parte de este grupo.', codigo: 'NO_SOS_MIEMBRO' });
 });
 
 test('POST mensajes: 201 con el contenido recortado', async () => {

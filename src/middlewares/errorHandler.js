@@ -40,10 +40,8 @@ export const errorHandler = (error, req, res, next) => {
     registrarErrorOculto(error);
 
     const mapper = error?.mapError || resolveErrorMapper(req);
-    const payload = mapper ? mapper(error) : {
-        codigoEstado: error?.status || 500,
-        mensajeUsuario: error?.message || "Hubo un error inesperado."
-    };
+    // Sin mapper no se muestra error.message: es un detalle interno (queda en el log de arriba)
+    const payload = mapper ? mapper(error) : { codigoEstado: error?.status || 500 };
 
     // codigo: identificador fijo que algunos mappers agregan para que la app reconozca el caso sin leer el texto
     const { codigoEstado = 500, mensajeUsuario = "Hubo un error inesperado.", codigo } = payload;

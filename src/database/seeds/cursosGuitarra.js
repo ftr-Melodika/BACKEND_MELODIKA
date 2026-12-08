@@ -22,9 +22,12 @@
 // - 1.3: notas al azar con el traste 0 y `vecesPorCuerda`. Hasta entonces esa clase no funciona.
 // - Rasgueo en corcheas (curso 12): hoy es solo una guía, sin puntaje, y no usa `direcciones`.
 //
-// El nombre de cada lección se arma solo: "<n° de curso>.<n° de lección> · <título>". Es lo que la
-// identifica en la base.
-const GUITARRA = '6c990a6d-47cd-4df8-83bd-acbb521da352';
+// Cada lección lleva una `clave` fija (conClave): es lo que la identifica en la base. No se cambia
+// aunque se renombre, se mueva o se renumere la clase, porque el progreso de los alumnos depende de ella.
+// El nombre que se ve se arma solo: "<n° de curso>.<n° de lección> · <título>".
+import { CANCIONES } from './canciones.js';
+
+export const GUITARRA = '6c990a6d-47cd-4df8-83bd-acbb521da352';
 const id = (n) => `b0000000-0000-4000-a000-0000000000${n}`;
 
 // ───────────────────────── Ayudas para armar prácticas ─────────────────────────
@@ -108,8 +111,14 @@ const ritmo = (nombre, etapas, { compas = 4, ...opciones } = {}) => ({
 
 // Canción del catálogo (canciones_practica). `bpm` pisa el tempo de la canción en esa consigna.
 const cancion = (cancionId, fase, opciones = {}) => ({ tipo: 'cancion', cancionId, fase, ...opciones });
-const cancionATiempo = (cancionId, bpm, { vueltas = 1, ...opciones } = {}) =>
-  cancion(cancionId, 'tocar', { bpm, aprobar: APROBAR_A_TIEMPO, escalon: ESCALON_PRACTICA, vueltas, ...opciones });
+// El tempo de la grabación sale del catálogo (canciones.js): no se copia en cada clase
+function bpmDeCancion(cancionId) {
+  const encontrada = CANCIONES.find((c) => c.id === cancionId);
+  if (!encontrada) throw new Error(`Falta la canción "${cancionId}" en canciones.js`);
+  return encontrada.bpm;
+}
+const cancionATiempo = (cancionId, { vueltas = 1, ...opciones } = {}) =>
+  cancion(cancionId, 'tocar', { bpm: bpmDeCancion(cancionId), aprobar: APROBAR_A_TIEMPO, escalon: ESCALON_PRACTICA, vueltas, ...opciones });
 
 // Una consigna de una clase: la práctica más su instrucción
 const consigna = (instruccion, practica) => ({ ...practica, instruccion });
@@ -136,6 +145,9 @@ const UN_RASGUEO_POR_ACORDE = 'Rasgueá una vez con el pulgar cada acorde cuando
 const CUATRO_POR_ACORDE = 'Rasgueá con el pulgar un golpe por tiempo: cuatro por acorde.';
 const CUATRO_TIEMPOS = `Tenés 4 tiempos en cada acorde: usá los últimos para preparar el próximo. ${X05}`;
 const CUATRO_GOLPES = `Cuatro golpes por acorde. En el cuarto, ya andá preparando el próximo. ${X05}`;
+
+// Pone la clave fija a una clase. Tiene que ser única y no se cambia nunca.
+const conClave = (clave, leccion) => ({ clave, ...leccion });
 
 // Una clase. `objetivo` queda como descripción. Sin teoría en pantalla.
 // Si no se pasan instrucciones, se usa la de la primera consigna.
@@ -183,8 +195,8 @@ const claseDeAprenderCancion = (titulo, cancionId, { nombreCancion, objetivo, de
   });
 
 // Clase de una canción a tiempo, a la velocidad original
-const claseDeCancionATiempo = (titulo, cancionId, bpm, { instruccion, objetivo, destacado, ...opciones }) =>
-  clase(titulo, cancionATiempo(cancionId, bpm, opciones),
+const claseDeCancionATiempo = (titulo, cancionId, { instruccion, objetivo, destacado, ...opciones }) =>
+  clase(titulo, cancionATiempo(cancionId, opciones),
     { objetivo, destacado, instrucciones: [instruccion], xp: XP_CANCION_TOCAR });
 
 // ═════════════════════════ CURSO 1 · PRIMEROS PASOS ═════════════════════════
@@ -196,26 +208,26 @@ const curso1 = {
   nombre: 'Primeros pasos',
   descripcion: 'Tené la guitarra afinada y tocá cualquier cuerda al aire, limpia, sabiendo su número.',
   lecciones: [
-    clase('Afiná tu guitarra',
+    conClave('afinar-la-guitarra', clase('Afiná tu guitarra',
       { tipo: 'afinacion', nombre: 'Afinación estándar', toleranciaCents: 10, msEstable: 1000, cuerdas: DE_LA_6_A_LA_1.map((cuerda) => ({ cuerda })) },
       { objetivo: 'Dejar las 6 cuerdas afinadas.',
         destacado: 'Girá la clavija de a poco y mirá la aguja. Si se aleja del centro, girá para el otro lado.',
-        instrucciones: ['Tocá la cuerda pedida y girá su clavija despacio hasta que la aguja quede en el centro.'] }),
+        instrucciones: ['Tocá la cuerda pedida y girá su clavija despacio hasta que la aguja quede en el centro.'] })),
 
-    clase('Las 6 cuerdas',
+    conClave('cuerdas-al-aire-en-orden', clase('Las 6 cuerdas',
       consignas([
         consigna(TOCAR_AL_AIRE, secuencia('Consigna 1 · De la 6 a la 1', alAire(DE_LA_6_A_LA_1))),
         consigna(TOCAR_AL_AIRE, secuencia('Consigna 2 · De la 1 a la 6', alAire(DE_LA_1_A_LA_6))),
       ]),
       { objetivo: 'Saber qué número tiene cada cuerda y tocarla sola con el pulgar.',
-        destacado: 'La 6 es la más gruesa y queda arriba. La 1 es la más fina y queda abajo.' }),
+        destacado: 'La 6 es la más gruesa y queda arriba. La 1 es la más fina y queda abajo.' })),
 
     // `dedo` no se usa al aire, pero la base pide que la práctica diga uno
-    clase('Encontrá cada cuerda',
+    conClave('cuerdas-al-aire-al-azar', clase('Encontrá cada cuerda',
       notasAlAzar('Encontrá cada cuerda', { cantidad: 12, cuerdas: DE_LA_1_A_LA_6, trastes: [0], dedo: 1, vecesPorCuerda: 2 }),
       { objetivo: 'Encontrar cualquier cuerda por su número, sin recorrerlas en orden.',
         destacado: '¿Dudás? Contá desde la 6, la más gruesa.',
-        instrucciones: [TOCAR_AL_AIRE] }),
+        instrucciones: [TOCAR_AL_AIRE] })),
   ],
 };
 
@@ -233,19 +245,19 @@ const curso2 = {
   nombre: 'Trastes',
   descripcion: 'Pisá con el índice cualquier traste del 1 al 4, en las 6 cuerdas, y que la nota suene limpia.',
   lecciones: [
-    claseDeTrastesEnOrden('Trastes en las cuerdas 1, 2 y 3', [1, 2, 3], {
+    conClave('trastes-en-cuerdas-finas', claseDeTrastesEnOrden('Trastes en las cuerdas 1, 2 y 3', [1, 2, 3], {
       objetivo: 'Pisar con el índice los trastes 1 a 4 de las cuerdas finas, y que cada nota suene limpia.',
       destacado: 'Punta del dedo, pegado al metal del traste.',
-    }),
-    claseDeTrastesEnOrden('Trastes en las cuerdas 4, 5 y 6', [4, 5, 6], {
+    })),
+    conClave('trastes-en-cuerdas-gruesas', claseDeTrastesEnOrden('Trastes en las cuerdas 4, 5 y 6', [4, 5, 6], {
       objetivo: 'Pisar con el índice los trastes 1 a 4 de las cuerdas gruesas, y que cada nota suene limpia.',
       destacado: 'Las cuerdas gruesas piden un poco más de fuerza: apoyá firme, pero sin apretar de más.',
-    }),
-    clase('Trastes al azar',
+    })),
+    conClave('trastes-al-azar', clase('Trastes al azar',
       notasAlAzar('Trastes al azar', { cantidad: 12, cuerdas: DE_LA_1_A_LA_6, trastes: TRASTES_1_A_4, dedo: INDICE, vecesPorTraste: 3 }),
       { objetivo: 'Encontrar y pisar cualquier traste del 1 al 4 en cualquier cuerda.',
         destacado: 'Primero buscá la cuerda, después el traste.',
-        instrucciones: [PISAR_CON_INDICE] }),
+        instrucciones: [PISAR_CON_INDICE] })),
   ],
 };
 
@@ -262,24 +274,24 @@ const curso3 = {
   nombre: 'Dedos 1 y 2',
   descripcion: 'Pisá con el dedo que corresponde a cada traste y tocá sin apuro el riff de Come As You Are (Nirvana).',
   lecciones: [
-    clase('Dedos 1 y 2 en orden',
+    conClave('dedos-indice-y-mayor-en-orden', clase('Dedos 1 y 2 en orden',
       secuencia('Dedos 1 y 2 en orden', notas(porCuerdas(DE_LA_1_A_LA_6, [1, 2]))),
       { objetivo: 'Pisar el traste 1 con el índice y el traste 2 con el mayor, cuerda por cuerda.',
         destacado: NUMERO_ES_EL_DEDO,
-        instrucciones: [PISAR_CON_DEDO] }),
+        instrucciones: [PISAR_CON_DEDO] })),
 
-    clase('Dedos 1 y 2 al azar',
+    conClave('dedos-indice-y-mayor-al-azar', clase('Dedos 1 y 2 al azar',
       notasAlAzar('Dedos 1 y 2 al azar', { cantidad: 8, cuerdas: DE_LA_1_A_LA_6, trastes: [1, 2], dedoPorTraste: true, vecesPorTraste: 4 }),
       { objetivo: 'Pisar el traste 1 con el índice y el traste 2 con el mayor, en cualquier cuerda.',
         destacado: NUMERO_ES_EL_DEDO,
-        instrucciones: [PISAR_CON_DEDO] }),
+        instrucciones: [PISAR_CON_DEDO] })),
 
-    claseDeMelodia('Come As You Are, nota por nota', [
+    conClave('riff-come-as-you-are', claseDeMelodia('Come As You Are, nota por nota', [
       ['Consigna 1 · Primera parte', COME_PARTE_1],
       ['Consigna 2 · Segunda parte', COME_PARTE_2],
       ['Consigna 3 · El riff entero', [...COME_PARTE_1, ...COME_PARTE_2]],
     ], { objetivo: 'Tocar tu primer riff famoso, sin apuro, con los dedos 1 y 2.',
-      destacado: 'Traste 1 con el índice, traste 2 con el mayor. El 0 es la cuerda al aire.' }),
+      destacado: 'Traste 1 con el índice, traste 2 con el mayor. El 0 es la cuerda al aire.' })),
   ],
 };
 
@@ -303,24 +315,24 @@ const curso4 = {
   nombre: 'Dedo 3',
   descripcion: 'Sumá el anular y tocá sin apuro la melodía de Oda a la alegría con los dedos 1, 2 y 3.',
   lecciones: [
-    clase('Dedo 3 en orden',
+    conClave('dedo-anular-en-orden', clase('Dedo 3 en orden',
       secuencia('Dedo 3 en orden', notas(porCuerdas(DE_LA_1_A_LA_6, [1, 2, 3]))),
       { objetivo: 'Pisar los trastes 1, 2 y 3 con su dedo, cuerda por cuerda.',
         destacado: UN_DEDO_POR_TRASTE,
-        instrucciones: [PISAR_CON_DEDO] }),
+        instrucciones: [PISAR_CON_DEDO] })),
 
-    clase('Dedo 3 al azar',
+    conClave('dedo-anular-al-azar', clase('Dedo 3 al azar',
       notasAlAzar('Dedo 3 al azar', { cantidad: 9, cuerdas: DE_LA_1_A_LA_6, trastes: [1, 2, 3], dedoPorTraste: true, vecesPorTraste: 3 }),
       { objetivo: 'Pisar cada traste del 1 al 3 con su dedo (índice, mayor y anular), en cualquier cuerda.',
         destacado: UN_DEDO_POR_TRASTE,
-        instrucciones: [PISAR_CON_DEDO] }),
+        instrucciones: [PISAR_CON_DEDO] })),
 
-    claseDeMelodia('Oda a la alegría, nota por nota', [
+    conClave('melodia-oda-a-la-alegria', claseDeMelodia('Oda a la alegría, nota por nota', [
       ['Consigna 1 · Frase 1', ODA_FRASE_1],
       ['Consigna 2 · Frase 2', ODA_FRASE_2],
       ['Consigna 3 · La melodía entera', ODA],
     ], { objetivo: 'Tocar la melodía entera sin apuro, usando los tres dedos.',
-      destacado: 'Un dedo por traste: el índice en el 1, el mayor en el 2 y el anular en el 3.' }),
+      destacado: 'Un dedo por traste: el índice en el 1, el mayor en el 2 y el anular en el 3.' })),
   ],
 };
 
@@ -345,35 +357,35 @@ const curso5 = {
   nombre: 'Pulso',
   descripcion: 'Tocá a tiempo con el metrónomo hasta tocar Oda a la alegría a tiempo.',
   lecciones: [
-    clase('El pulso',
+    conClave('pulso-con-palmas', clase('El pulso',
       consignas([
         consigna('Esperá la cuenta y aplaudí con cada clic.', ritmo('Consigna 1 · Un aplauso por clic', UN_CLIC)),
         consigna('Aplaudí con el clic y acompañá cada subida de velocidad.', ritmo('Consigna 2 · Subir de a poco', SUBIR_DE_A_POCO)),
       ]),
       { objetivo: 'Aplaudir justo con el clic del metrónomo y acompañarlo cuando acelera.',
-        destacado: 'Aplaudí justo con el clic, ni antes ni después.' }),
+        destacado: 'Aplaudí justo con el clic, ni antes ni después.' })),
 
-    clase('Una cuerda por clic',
+    conClave('pulso-una-cuerda-por-clic', clase('Una cuerda por clic',
       consignas([
         consigna(CUERDA_6_EN_CADA_CLIC, ritmo('Consigna 1 · Un golpe por clic', UN_CLIC, { con: 'guitarra' })),
         consigna(CUERDA_6_EN_CADA_CLIC, ritmo('Consigna 2 · Subir de a poco', SUBIR_DE_A_POCO, { con: 'guitarra' })),
       ]),
       { objetivo: 'Tocar con el pulgar justo con el clic, primero lento y después más rápido.',
-        destacado: 'Igual que con las palmas: justo con el clic, ni antes ni después.' }),
+        destacado: 'Igual que con las palmas: justo con el clic, ni antes ni después.' })),
 
-    clase('Independencia: 1-2-3',
+    conClave('independencia-de-dedos', clase('Independencia: 1-2-3',
       consignas([
         consigna(PISAR_CON_DEDO, secuencia('Consigna 1 · Nota por nota', notas(INDEPENDENCIA))),
         consigna(A_LA_LINEA, aTempo('Consigna 2 · A tiempo', INDEPENDENCIA, BPM_INDEPENDENCIA, INDEPENDENCIA.map(() => 1))),
       ]),
       { objetivo: 'Mover cada dedo por separado y a tiempo, sin arrastrar a los otros.',
-        destacado: `Dejá apoyado el dedo que ya pisaste mientras baja el siguiente. ${X05}` }),
+        destacado: `Dejá apoyado el dedo que ya pisaste mientras baja el siguiente. ${X05}` })),
 
-    clase('Oda a la alegría, a tiempo',
+    conClave('oda-a-la-alegria-a-tiempo', clase('Oda a la alegría, a tiempo',
       aTempo('Oda a la alegría', ODA, BPM_ODA, ODA_DURACIONES),
       { objetivo: 'Tocar la melodía a tiempo, a la velocidad final.',
         destacado: `Tocá cada nota justo cuando llega a la línea. Si te perdés una, seguí con la siguiente. ${X05}`,
-        instrucciones: [A_LA_LINEA] }),
+        instrucciones: [A_LA_LINEA] })),
   ],
 };
 
@@ -384,18 +396,18 @@ const curso6 = {
   nombre: 'Primeros acordes',
   descripcion: 'Armá Mim, Mi, Lam y La, y aprendé a cambiar entre ellos.',
   lecciones: [
-    claseDeAcorde('Mim', 'Mim', { objetivo: 'Armar el primer acorde y que suenen limpias las 6 cuerdas.', destacado: 'Dedos arqueados: que suenen las 6 cuerdas.', primeraCuerda: 6 }),
-    claseDeAcorde('Mi', 'Mi', { objetivo: 'Armar el Mi y que suenen limpias las 6 cuerdas.', destacado: 'El Mim + el índice en la cuerda 3, traste 1.', primeraCuerda: 6 }),
-    claseDeAcorde('Lam', 'Lam', { objetivo: 'Armar el Lam y que suenen limpias las cuerdas de la 5 a la 1.', destacado: 'La forma de Mi, una cuerda más abajo. La cuerda 6 no se toca.', primeraCuerda: 5 }),
-    claseDeAcorde('La', 'La', { objetivo: 'Armar el La y que suenen limpias las cuerdas de la 5 a la 1.', destacado: 'Tres dedos en fila en el traste 2: cuerdas 4, 3 y 2. La cuerda 6 no se toca.', primeraCuerda: 5 }),
+    conClave('acorde-mi-menor', claseDeAcorde('Mim', 'Mim', { objetivo: 'Armar el primer acorde y que suenen limpias las 6 cuerdas.', destacado: 'Dedos arqueados: que suenen las 6 cuerdas.', primeraCuerda: 6 })),
+    conClave('acorde-mi-mayor', claseDeAcorde('Mi', 'Mi', { objetivo: 'Armar el Mi y que suenen limpias las 6 cuerdas.', destacado: 'El Mim + el índice en la cuerda 3, traste 1.', primeraCuerda: 6 })),
+    conClave('acorde-la-menor', claseDeAcorde('Lam', 'Lam', { objetivo: 'Armar el Lam y que suenen limpias las cuerdas de la 5 a la 1.', destacado: 'La forma de Mi, una cuerda más abajo. La cuerda 6 no se toca.', primeraCuerda: 5 })),
+    conClave('acorde-la-mayor', claseDeAcorde('La', 'La', { objetivo: 'Armar el La y que suenen limpias las cuerdas de la 5 a la 1.', destacado: 'Tres dedos en fila en el traste 2: cuerdas 4, 3 y 2. La cuerda 6 no se toca.', primeraCuerda: 5 })),
 
-    claseDeCambios('Cambios fáciles', [
+    conClave('cambios-mi-menor-mi-mayor-la-menor', claseDeCambios('Cambios fáciles', [
       ['Los dedos 2 y 3 no se mueven: solo entra y sale el índice.', 'Mim', 'Mi'],
       ['La forma entera baja o sube una cuerda: los tres dedos se mueven juntos.', 'Mi', 'Lam'],
       ['Los dedos 2 y 3 bajan juntos una cuerda y, en Lam, se suma el índice.', 'Mim', 'Lam'],
-    ], { objetivo: 'Cambiar entre Mim, Mi y Lam sin rearmar los acordes, dejando quietos los dedos que se repiten.', destacado: DEDO_FIJO }),
+    ], { objetivo: 'Cambiar entre Mim, Mi y Lam sin rearmar los acordes, dejando quietos los dedos que se repiten.', destacado: DEDO_FIJO })),
 
-    claseDeCambioEnBloque('Cambio Mim ↔ La', 'Mim', 'La', 'Cambiar entre Mim y La, el cambio que usa Será en el curso 7.'),
+    conClave('cambio-mi-menor-la-mayor', claseDeCambioEnBloque('Cambio Mim ↔ La', 'Mim', 'La', 'Cambiar entre Mim y La, el cambio que usa Será en el curso 7.')),
   ],
 };
 
@@ -406,12 +418,12 @@ const curso7 = {
   nombre: 'Primer rasgueo',
   descripcion: 'Tocá el estribillo de Será (Las Pelotas), rasgueando La y Mim a tiempo.',
   lecciones: [
-    claseDeAprenderCancion('Será: acordes y cambio', 'sera', { nombreCancion: 'Será', objetivo: 'Repasar La y Mim dentro de la canción y el cambio entre ellos, sin tiempo.' }),
-    claseDeCancionATiempo('Será: el estribillo a tiempo', 'sera', 128, {
+    conClave('sera-aprender', claseDeAprenderCancion('Será: acordes y cambio', 'sera', { nombreCancion: 'Será', objetivo: 'Repasar La y Mim dentro de la canción y el cambio entre ellos, sin tiempo.' })),
+    conClave('sera-a-tiempo', claseDeCancionATiempo('Será: el estribillo a tiempo', 'sera', {
       instruccion: UN_RASGUEO_POR_ACORDE,
       objetivo: 'Tocar el estribillo de Será a la velocidad original, con un rasgueo por acorde.',
       destacado: CUATRO_TIEMPOS,
-    }),
+    })),
   ],
 };
 
@@ -422,22 +434,21 @@ const curso8 = {
   nombre: 'Re y rasgueo de 4 golpes',
   descripcion: 'Sumá el Re y tocá Horse With No Name (America), rasgueando un golpe por tiempo.',
   lecciones: [
-    claseDeAcorde('Re', 'Re', { objetivo: 'Armar el Re y que suenen limpias las cuerdas de la 4 a la 1.', destacado: 'Un triángulo en las cuerdas 3, 2 y 1. La 6 y la 5 no se tocan.', primeraCuerda: 4 }),
-    claseDeCambioEnBloque('Cambio Mim ↔ Re', 'Mim', 'Re', 'Cambiar entre Mim y Re, el cambio de la canción.'),
+    conClave('acorde-re-mayor', claseDeAcorde('Re', 'Re', { objetivo: 'Armar el Re y que suenen limpias las cuerdas de la 4 a la 1.', destacado: 'Un triángulo en las cuerdas 3, 2 y 1. La 6 y la 5 no se tocan.', primeraCuerda: 4 })),
+    conClave('cambio-mi-menor-re-mayor', claseDeCambioEnBloque('Cambio Mim ↔ Re', 'Mim', 'Re', 'Cambiar entre Mim y Re, el cambio de la canción.')),
 
-    clase('Rasgueo de 4 golpes',
+    conClave('rasgueo-de-cuatro-golpes', clase('Rasgueo de 4 golpes',
       ritmo('Rasgueo con las cuerdas apagadas', [[100, 4]], { con: 'guitarra' }),
       { objetivo: 'Rasguear un golpe por tiempo, parejo y sin frenar la mano.',
         destacado: 'Mano que pisa apoyada, sin apretar: que suene seco. Un golpe por clic.',
-        instrucciones: ['Esperá la cuenta y rasgueá con el pulgar un golpe por clic.'] }),
+        instrucciones: ['Esperá la cuenta y rasgueá con el pulgar un golpe por clic.'] })),
 
-    claseDeAprenderCancion('Horse With No Name: aprender', 'horse-with-no-name', { nombreCancion: 'Horse With No Name', objetivo: 'Repasar Mim y Re dentro de la canción y el cambio entre ellos, sin tiempo.' }),
-    // A CONFIRMAR con la grabación: 125 BPM
-    claseDeCancionATiempo('Horse With No Name a tiempo', 'horse-with-no-name', 125, {
+    conClave('horse-with-no-name-aprender', claseDeAprenderCancion('Horse With No Name: aprender', 'horse-with-no-name', { nombreCancion: 'Horse With No Name', objetivo: 'Repasar Mim y Re dentro de la canción y el cambio entre ellos, sin tiempo.' })),
+    conClave('horse-with-no-name-a-tiempo', claseDeCancionATiempo('Horse With No Name a tiempo', 'horse-with-no-name', {
       instruccion: CUATRO_POR_ACORDE,
       objetivo: 'Tocar Horse With No Name con 4 golpes por compás, a la velocidad original.',
       destacado: CUATRO_GOLPES,
-    }),
+    })),
   ],
 };
 
@@ -448,13 +459,12 @@ const curso9 = {
   nombre: 'Sol y Do',
   descripcion: 'Sumá el Sol y el Do hasta tocar El fantasma (Árbol), con un golpe por compás.',
   lecciones: [
-    claseDeAcorde('Sol', 'Sol', { objetivo: 'Armar el Sol y que suenen limpias las 6 cuerdas.', destacado: 'Dedos 2 y 1 en las cuerdas 6 y 5, el 3 en la 1. Arqueados: que suenen las 3 del medio.', primeraCuerda: 6 }),
-    claseDeAcorde('Do', 'Do', { objetivo: 'Armar el Do y que suenen limpias las cuerdas 5 a 1.', destacado: 'Como el Lam, pero el dedo 3 va a la cuerda 5, traste 3. La cuerda 6 no se toca.', primeraCuerda: 5 }),
-    claseDeCambioEnBloque('Cambio Sol ↔ Re', 'Sol', 'Re', 'Pasar de Sol a Re y volver, sin frenar entre acorde y acorde.'),
-    claseDeCambioEnBloque('Cambio Do ↔ Sol', 'Do', 'Sol', 'Pasar de Do a Sol y volver, sin frenar entre acorde y acorde.'),
-    claseDeAprenderCancion('El fantasma: aprender', 'el-fantasma', { nombreCancion: 'El fantasma', objetivo: 'Repasar Sol, Re, Mim y Do dentro de la canción y todos sus cambios.', destacado: EN_BLOQUE }),
-    // A CONFIRMAR con la grabación: 139 BPM
-    claseDeCancionATiempo('El fantasma a tiempo', 'el-fantasma', 139, { instruccion: UN_RASGUEO_POR_ACORDE, vueltas: 4, objetivo: 'Tocar El fantasma a la velocidad original, con un rasgueo por acorde.', destacado: CUATRO_TIEMPOS }),
+    conClave('acorde-sol-mayor', claseDeAcorde('Sol', 'Sol', { objetivo: 'Armar el Sol y que suenen limpias las 6 cuerdas.', destacado: 'Dedos 2 y 1 en las cuerdas 6 y 5, el 3 en la 1. Arqueados: que suenen las 3 del medio.', primeraCuerda: 6 })),
+    conClave('acorde-do-mayor', claseDeAcorde('Do', 'Do', { objetivo: 'Armar el Do y que suenen limpias las cuerdas 5 a 1.', destacado: 'Como el Lam, pero el dedo 3 va a la cuerda 5, traste 3. La cuerda 6 no se toca.', primeraCuerda: 5 })),
+    conClave('cambio-sol-re', claseDeCambioEnBloque('Cambio Sol ↔ Re', 'Sol', 'Re', 'Pasar de Sol a Re y volver, sin frenar entre acorde y acorde.')),
+    conClave('cambio-do-sol', claseDeCambioEnBloque('Cambio Do ↔ Sol', 'Do', 'Sol', 'Pasar de Do a Sol y volver, sin frenar entre acorde y acorde.')),
+    conClave('el-fantasma-aprender', claseDeAprenderCancion('El fantasma: aprender', 'el-fantasma', { nombreCancion: 'El fantasma', objetivo: 'Repasar Sol, Re, Mim y Do dentro de la canción y todos sus cambios.', destacado: EN_BLOQUE })),
+    conClave('el-fantasma-a-tiempo', claseDeCancionATiempo('El fantasma a tiempo', 'el-fantasma', { instruccion: UN_RASGUEO_POR_ACORDE, vueltas: 4, objetivo: 'Tocar El fantasma a la velocidad original, con un rasgueo por acorde.', destacado: CUATRO_TIEMPOS })),
   ],
 };
 
@@ -465,22 +475,22 @@ const curso10 = {
   nombre: 'Rem y Fa7M',
   descripcion: 'Sumá el Rem y el Fa7M, el Fa fácil, hasta tocar la estrofa y el estribillo de When I Was Your Man (Bruno Mars), con cuatro golpes por compás.',
   lecciones: [
-    claseDeAcorde('Rem', 'Rem', { objetivo: 'Armar el Rem y que suenen limpias las cuerdas 4 a 1.', destacado: 'El dedo 3 va como en el Re. Las cuerdas 6 y 5 no se tocan.', primeraCuerda: 4 }),
-    claseDeAcorde('Fa7M', 'Fa7M', { objetivo: 'Armar el Fa7M y que suenen limpias las cuerdas 4 a 1.', destacado: 'Como el Do, pero los dedos 3 y 2 bajan una cuerda. La cuerda 1 suena al aire.', primeraCuerda: 4 }),
-    claseDeCambios('Cambios con Rem', [
+    conClave('acorde-re-menor', claseDeAcorde('Rem', 'Rem', { objetivo: 'Armar el Rem y que suenen limpias las cuerdas 4 a 1.', destacado: 'El dedo 3 va como en el Re. Las cuerdas 6 y 5 no se tocan.', primeraCuerda: 4 })),
+    conClave('acorde-fa-septima-mayor', claseDeAcorde('Fa7M', 'Fa7M', { objetivo: 'Armar el Fa7M y que suenen limpias las cuerdas 4 a 1.', destacado: 'Como el Do, pero los dedos 3 y 2 bajan una cuerda. La cuerda 1 suena al aire.', primeraCuerda: 4 })),
+    conClave('cambios-con-re-menor', claseDeCambios('Cambios con Rem', [
       ['Los dedos 1 y 2 bajan una cuerda en el mismo traste; el 3 salta a la cuerda 2.', 'Do', 'Rem'],
       [TRES_EN_BLOQUE, 'Rem', 'Sol'],
-    ], { objetivo: 'Pasar de Do a Rem y de Rem a Sol sin frenar entre acorde y acorde.', destacado: EN_BLOQUE }),
-    claseDeCambios('Cambios con Fa7M', [
+    ], { objetivo: 'Pasar de Do a Rem y de Rem a Sol sin frenar entre acorde y acorde.', destacado: EN_BLOQUE })),
+    conClave('cambios-con-fa-septima-mayor', claseDeCambios('Cambios con Fa7M', [
       ['El dedo 1 no se mueve: los dedos 3 y 2 bajan juntos una cuerda.', 'Do', 'Fa7M'],
       [TRES_EN_BLOQUE, 'Fa7M', 'Sol'],
-    ], { objetivo: 'Pasar de Do a Fa7M y de Fa7M a Sol sin frenar entre acorde y acorde.', destacado: DEDO_FIJO }),
-    claseDeAprenderCancion('When I Was Your Man: aprender', 'when-i-was-your-man', { nombreCancion: 'When I Was Your Man', objetivo: 'Repasar Lam, Do, Rem, Sol y Fa7M dentro de la canción y todos sus cambios.', destacado: FIJO_O_BLOQUE }),
-    claseDeCancionATiempo('When I Was Your Man a tiempo', 'when-i-was-your-man', 73, {
+    ], { objetivo: 'Pasar de Do a Fa7M y de Fa7M a Sol sin frenar entre acorde y acorde.', destacado: DEDO_FIJO })),
+    conClave('when-i-was-your-man-aprender', claseDeAprenderCancion('When I Was Your Man: aprender', 'when-i-was-your-man', { nombreCancion: 'When I Was Your Man', objetivo: 'Repasar Lam, Do, Rem, Sol y Fa7M dentro de la canción y todos sus cambios.', destacado: FIJO_O_BLOQUE })),
+    conClave('when-i-was-your-man-a-tiempo', claseDeCancionATiempo('When I Was Your Man a tiempo', 'when-i-was-your-man', {
       instruccion: CUATRO_POR_ACORDE,
       objetivo: 'Tocar la estrofa y el estribillo de When I Was Your Man a la velocidad original, rasgueando un golpe por tiempo.',
       destacado: CUATRO_GOLPES,
-    }),
+    })),
   ],
 };
 
@@ -491,28 +501,27 @@ const curso11 = {
   nombre: 'Mi7 y Si7',
   descripcion: 'Sumá el Mi7 y el Si7 hasta tocar Flaca y Cuando no estás (Andrés Calamaro), con un golpe por compás.',
   lecciones: [
-    claseDeAcorde('Mi7', 'Mi7', {
+    conClave('acorde-mi-septima', claseDeAcorde('Mi7', 'Mi7', {
       objetivo: 'Armar el Mi7 y que suenen limpias las 6 cuerdas, y pasar del Mi al Mi7 levantando un solo dedo.',
       destacado: 'Es el Mi sin el dedo 3. Los dedos 2 y 1 no se mueven.',
       primeraCuerda: 6,
       extra: [consigna('Armá el Mi y rasgueá. Levantá el dedo 3 y rasgueá el Mi7. Volvé a apoyarlo.', cambio('Mi', 'Mi7'))],
-    }),
-    claseDeAcorde('Si7', 'Si7', { objetivo: 'Armar el Si7 y que suenen limpias las cuerdas 5 a 1.', destacado: 'El meñique va en la cuerda 1, traste 2. Dedos arqueados: la cuerda 2 tiene que sonar al aire.', primeraCuerda: 5 }),
-    claseDeCambios('Cambios con Mi7', [
+    })),
+    conClave('acorde-si-septima', claseDeAcorde('Si7', 'Si7', { objetivo: 'Armar el Si7 y que suenen limpias las cuerdas 5 a 1.', destacado: 'El meñique va en la cuerda 1, traste 2. Dedos arqueados: la cuerda 2 tiene que sonar al aire.', primeraCuerda: 5 })),
+    conClave('cambios-con-mi-septima', claseDeCambios('Cambios con Mi7', [
       ['Como Mi ↔ Lam: los dedos 2 y 1 bajan juntos una cuerda y en el Lam se suma el dedo 3.', 'Mi7', 'Lam'],
       [TODA_LA_MANO, 'Do', 'Mi7'],
       [TODA_LA_MANO, 'Mi7', 'Fa7M'],
-    ], { objetivo: 'Pasar del Mi7 al Lam, del Do al Mi7 y del Mi7 al Fa7M sin frenar entre acorde y acorde.', destacado: EN_BLOQUE }),
-    claseDeCambios('Cambios con Si7', [
+    ], { objetivo: 'Pasar del Mi7 al Lam, del Do al Mi7 y del Mi7 al Fa7M sin frenar entre acorde y acorde.', destacado: EN_BLOQUE })),
+    conClave('cambios-con-si-septima', claseDeCambios('Cambios con Si7', [
       ['El dedo 2 no se mueve de la cuerda 5: los otros entran y salen.', 'Mim', 'Si7'],
       [TODA_LA_MANO, 'Sol', 'Si7'],
-    ], { objetivo: 'Pasar de Mim a Si7 y de Sol a Si7 sin frenar entre acorde y acorde.', destacado: DEDO_FIJO }),
-    claseDeAprenderCancion('Flaca: aprender', 'flaca', { nombreCancion: 'Flaca', objetivo: 'Repasar Sol, Si7, Mim, Do y Re dentro de la canción y todos sus cambios.', destacado: FIJO_O_BLOQUE }),
+    ], { objetivo: 'Pasar de Mim a Si7 y de Sol a Si7 sin frenar entre acorde y acorde.', destacado: DEDO_FIJO })),
+    conClave('flaca-aprender', claseDeAprenderCancion('Flaca: aprender', 'flaca', { nombreCancion: 'Flaca', objetivo: 'Repasar Sol, Si7, Mim, Do y Re dentro de la canción y todos sus cambios.', destacado: FIJO_O_BLOQUE })),
     // `rasgueo` pisa el de la canción: un solo golpe por compás
-    claseDeCancionATiempo('Flaca a tiempo', 'flaca', 109, { instruccion: UN_RASGUEO_POR_ACORDE, rasgueo: 'D-------', vueltas: 2, objetivo: 'Tocar Flaca a la velocidad original, con un rasgueo por acorde.', destacado: CUATRO_TIEMPOS }),
-    claseDeAprenderCancion('Cuando no estás: aprender', 'cuando-no-estas', { nombreCancion: 'Cuando no estás', objetivo: 'Repasar Do, Lam, Rem, Sol, Mi7 y Fa7M dentro de la canción y todos sus cambios.', destacado: FIJO_O_BLOQUE }),
-    // A CONFIRMAR con la grabación: 104 BPM
-    claseDeCancionATiempo('Cuando no estás a tiempo', 'cuando-no-estas', 104, { instruccion: UN_RASGUEO_POR_ACORDE, objetivo: 'Tocar la estrofa y el estribillo de Cuando no estás a la velocidad original, con un rasgueo por acorde.', destacado: CUATRO_TIEMPOS }),
+    conClave('flaca-a-tiempo', claseDeCancionATiempo('Flaca a tiempo', 'flaca', { instruccion: UN_RASGUEO_POR_ACORDE, rasgueo: 'D-------', vueltas: 2, objetivo: 'Tocar Flaca a la velocidad original, con un rasgueo por acorde.', destacado: CUATRO_TIEMPOS })),
+    conClave('cuando-no-estas-aprender', claseDeAprenderCancion('Cuando no estás: aprender', 'cuando-no-estas', { nombreCancion: 'Cuando no estás', objetivo: 'Repasar Do, Lam, Rem, Sol, Mi7 y Fa7M dentro de la canción y todos sus cambios.', destacado: FIJO_O_BLOQUE })),
+    conClave('cuando-no-estas-a-tiempo', claseDeCancionATiempo('Cuando no estás a tiempo', 'cuando-no-estas', { instruccion: UN_RASGUEO_POR_ACORDE, objetivo: 'Tocar la estrofa y el estribillo de Cuando no estás a la velocidad original, con un rasgueo por acorde.', destacado: CUATRO_TIEMPOS })),
   ],
 };
 
@@ -531,26 +540,26 @@ const curso12 = {
   nombre: 'Rasgueo abajo-arriba',
   descripcion: 'Aprendé el rasgueo abajo-arriba hasta tocar Flaca (Andrés Calamaro) con el fogonero.',
   lecciones: [
-    claseDeRasgueo('Abajo-arriba parejo', [1, 1, 1, 1, 1, 1, 1, 1], {
+    conClave('rasgueo-abajo-arriba-parejo', claseDeRasgueo('Abajo-arriba parejo', [1, 1, 1, 1, 1, 1, 1, 1], {
       instruccion: 'Armá el Mim y rasgueá abajo y arriba siguiendo las flechas.',
       objetivo: 'Rasguear abajo en cada tiempo y arriba en cada «y», con la mano en movimiento constante.',
       destacado: 'La mano no para: baja en cada número y sube en cada «y».',
-    }),
-    claseDeRasgueo('El fogonero', [1, 0, 1, 1, 0, 1, 1, 0], {
+    })),
+    conClave('rasgueo-fogonero', claseDeRasgueo('El fogonero', [1, 0, 1, 1, 0, 1, 1, 0], {
       objetivo: 'Rasguear el fogonero, D-DU-UD- (↓ · ↓ ↑ · ↑ ↓ ·), con la mano en movimiento constante.',
       destacado: 'En los huecos la mano se mueve igual, pero pasa sin tocar las cuerdas.',
-    }),
+    })),
     // `direcciones`: este patrón no alterna abajo y arriba de forma pareja
-    claseDeRasgueo('El patrón D-D-UUDD', [1, 0, 1, 0, 1, 1, 1, 1], {
+    conClave('rasgueo-dos-abajo-dos-arriba', claseDeRasgueo('El patrón D-D-UUDD', [1, 0, 1, 0, 1, 1, 1, 1], {
       direcciones: ['D', null, 'D', null, 'U', 'U', 'D', 'D'],
       objetivo: 'Rasguear D-D-UUDD con la mano firme.',
       destacado: 'Dos arriba seguidos y dos abajo seguidos: la mano no va y viene pareja. Mirá las flechas.',
-    }),
-    claseDeCancionATiempo('Flaca con el fogonero', 'flaca', 109, {
+    })),
+    conClave('flaca-con-fogonero', claseDeCancionATiempo('Flaca con el fogonero', 'flaca', {
       instruccion: 'Rasgueá el fogonero en cada acorde, siguiendo las flechas.', rasgueo: 'D-DU-UD-', vueltas: 2,
       objetivo: 'Tocar Flaca a la velocidad original con el fogonero.',
       destacado: `Usá el hueco del final para cambiar de acorde. ${X05}`,
-    }),
+    })),
   ],
 };
 
@@ -566,33 +575,33 @@ const curso13 = {
   nombre: 'Cejilla',
   descripcion: 'Aprendé la cejilla de a pasos, desde el Fa7M hasta el Fa completo, y llegá hasta donde puedas.',
   lecciones: [
-    claseDeAcorde('Fa7M', 'Fa7M', { objetivo: 'Volver a armar el Fa7M, el punto de partida de todos los Fa del curso.', destacado: 'Desde acá sale cada Fa del curso: el dedo 2 se queda siempre en la cuerda 3, traste 2.', primeraCuerda: 4, datos: datosDeFa('Fa7M') }),
-    claseDeAcorde('Fa con cejilla en 1 y 2', 'Fa', {
+    conClave('repaso-fa-septima-mayor', claseDeAcorde('Fa7M', 'Fa7M', { objetivo: 'Volver a armar el Fa7M, el punto de partida de todos los Fa del curso.', destacado: 'Desde acá sale cada Fa del curso: el dedo 2 se queda siempre en la cuerda 3, traste 2.', primeraCuerda: 4, datos: datosDeFa('Fa7M') })),
+    conClave('fa-con-cejilla-chica', claseDeAcorde('Fa con cejilla en 1 y 2', 'Fa', {
       forma: 'Fa (1 y 2)', primeraCuerda: 4, datos: datosDeFa('Fa (1 y 2)'),
       objetivo: 'Apretar las cuerdas 1 y 2 con el dedo 1 y que suenen limpias las cuerdas 4 a 1.',
       destacado: 'Armá el Fa7M y acostá el dedo 1 hasta la cuerda 1. Apretá cerca del traste. Es difícil: si no sale, volvé otro día.',
       extra: [consigna('Armá el Fa7M y rasgueá. Acostá el dedo 1 hasta la cuerda 1 y rasgueá el Fa. Volvé a levantarlo.', cambio('Fa7M', acorde('Fa', 'Fa (1 y 2)')))],
-    }),
-    claseDeAcorde('Fa con bajo en la 5', 'Fa', {
+    })),
+    conClave('fa-con-bajo-en-la-quinta', claseDeAcorde('Fa con bajo en la 5', 'Fa', {
       forma: 'Fa con bajo en la 5', primeraCuerda: 5, datos: datosDeFa('Fa con bajo en la 5'),
       objetivo: 'Armar el Fa de 5 cuerdas y que suenen limpias las cuerdas 5 a 1.',
       destacado: 'El dedo 3 baja a la cuerda 5 y el meñique toma su lugar en la 4. Es difícil: si no sale, volvé otro día.',
       extra: [consigna('Pasá del Fa de la clase anterior al Fa con bajo y volvé, rasgueando cada uno.', cambio('Fa (1 y 2)', 'Fa con bajo en la 5'))],
-    }),
-    claseDeAcorde('Fa completo', 'Fa', {
+    })),
+    conClave('fa-completo', claseDeAcorde('Fa completo', 'Fa', {
       forma: 'Fa completo', primeraCuerda: 6, datos: datosDeFa('Fa completo'),
       objetivo: 'Armar el Fa completo y que suenen limpias las 6 cuerdas.',
       destacado: 'El dedo 1 bien derecho sobre el traste 1, apenas de costado. Es la cejilla más difícil: si no sale, volvé otro día.',
       extra: [consigna('Pasá del Fa de 5 cuerdas al Fa completo y volvé, rasgueando cada uno.', cambio('Fa con bajo en la 5', 'Fa completo'))],
-    }),
+    })),
     // `acordeSegunAprobado`: se usa la forma de Fa más avanzada que el alumno haya aprobado
-    clase('Cambios con Fa',
+    conClave('cambios-con-fa', clase('Cambios con Fa',
       { ...consignas([
         consigna('El dedo 1 no se mueve de la cuerda 2, traste 1: los otros cambian de lugar.', cambio('Do', FA_FINAL)),
         consigna('El dedo 1 tampoco se mueve: los otros cambian de lugar.', cambio('Lam', FA_FINAL)),
         consigna(TODA_LA_MANO, cambio(FA_FINAL, 'Sol')),
       ]), acordeSegunAprobado: 'Fa' },
-      { objetivo: 'Pasar del Fa a los acordes que más lo acompañan sin frenar entre acorde y acorde.', destacado: DEDO_FIJO }),
+      { objetivo: 'Pasar del Fa a los acordes que más lo acompañan sin frenar entre acorde y acorde.', destacado: DEDO_FIJO })),
   ],
 };
 
@@ -606,7 +615,6 @@ function armarCursos() {
     const lecciones = curso.lecciones.map(({ titulo, ...l }, j) => ({
       ...l,
       nombre: `${orden}.${j + 1} · ${titulo}`,
-      nombresAnteriores: [], // todos los alumnos arrancan de cero: no se enlaza ninguna clase vieja
     }));
     return { id: curso.id, nombre: curso.nombre, descripcion: curso.descripcion, nivel: 'principiante', orden, lecciones, instrumento_id: GUITARRA };
   });
@@ -623,7 +631,13 @@ const textosDeClase = (l) => [
   ...(l.practica.tipo === 'consignas' ? l.practica.consignas.map((c) => c.instruccion) : []),
 ].filter(Boolean);
 
-const practicasDeClase = (pr) => (pr.tipo === 'consignas' ? pr.consignas : [pr]);
+// Las partes de una práctica: sus consignas o, si no tiene, ella misma
+const practicasDeClase = (pr) => (pr?.tipo === 'consignas' ? pr.consignas : [pr].filter(Boolean));
+// Ids de las canciones que usa una práctica
+export const cancionesDePractica = (pr) => practicasDeClase(pr).filter((parte) => parte.tipo === 'cancion').map((parte) => parte.cancionId);
+
+// Palabras en minúscula separadas por guiones, sin números de orden
+const FORMATO_CLAVE = /^[a-z]+(-[a-z]+)*$/;
 
 function controlarPractica(nombre, pr, errores) {
   if (pr.tipo === 'secuencia') {
@@ -643,10 +657,14 @@ function controlarPractica(nombre, pr, errores) {
 (() => {
   const errores = [];
   const nombres = new Set();
+  const claves = new Set();
   for (const curso of CURSOS) {
     for (const l of curso.lecciones) {
       if (nombres.has(l.nombre)) errores.push(`Nombre repetido: ${l.nombre}`);
       nombres.add(l.nombre);
+      if (!FORMATO_CLAVE.test(l.clave ?? '')) errores.push(`${l.nombre}: falta la clave o tiene un formato inválido`);
+      if (claves.has(l.clave)) errores.push(`Clave repetida: ${l.clave}`);
+      claves.add(l.clave);
       if (l.instrucciones.length === 0) errores.push(`${l.nombre}: faltan instrucciones`);
       // Regla del temario: los textos en pantalla nunca dicen "la app"
       for (const texto of [...textosDeClase(l), ...practicasDeClase(l.practica).map((c) => c.nombre)].filter(Boolean)) {

@@ -40,6 +40,12 @@ test('login: email o contraseña que no son texto (número) responde 400', () =>
     assert.equal(ejecutar({ email: 'a@b.com', password: 123 }).message, 'Contraseña mal ingresada');
 });
 
+test('login: el email se recorta', () => {
+    const body = { email: '  a@b.com  ', password: ' x ' };
+    assert.equal(ejecutar(body), 'next');
+    assert.deepEqual(body, { email: 'a@b.com', password: ' x ' });
+});
+
 test('login: body undefined -> 400', () => {
     assert.equal(ejecutar(undefined).codigo, 400);
 });

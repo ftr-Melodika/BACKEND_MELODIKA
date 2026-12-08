@@ -9,6 +9,24 @@ test('guarda y devuelve un valor mientras no venza', () => {
     assert.equal(cache.obtener('b'), undefined);
 });
 
+test('volver a guardar una clave la pone al final y no saca a otra', () => {
+    const cache = new CacheTemporal({ duracionMs: 1000, maximo: 2 });
+    cache.guardar('a', 1);
+    cache.guardar('b', 2);
+    cache.guardar('a', 3); // no hay clave nueva: no se pierde ninguna
+    assert.equal(cache.obtener('b'), 2);
+    cache.guardar('c', 4); // ahora la más vieja es b
+    assert.equal(cache.obtener('b'), undefined);
+    assert.equal(cache.obtener('a'), 3);
+});
+
+test('borrar saca la clave', () => {
+    const cache = new CacheTemporal({ duracionMs: 1000 });
+    cache.guardar('a', 1);
+    cache.borrar('a');
+    assert.equal(cache.obtener('a'), undefined);
+});
+
 test('un valor vencido ya no se devuelve', (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: 0 });
     const cache = new CacheTemporal({ duracionMs: 1000 });

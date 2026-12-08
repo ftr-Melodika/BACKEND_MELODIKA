@@ -9,11 +9,11 @@ if (!supabaseUrl || !supabaseKey) {
   console.error('Missing SUPABASE_URL or SUPABASE key in environment variables');
 }
 
-// Cliente compartido que usa todo el backend (verificar tokens, registrar cuentas)
+// Cliente compartido: solo para verificar tokens (nunca inicia sesión)
 export const supabase = createClient(supabaseUrl, supabaseKey);
 
-// Cliente aparte solo para login/refresh: no guarda sesión ni auto-refresca en el servidor,
-// así la sesión de un usuario no queda pegada al cliente compartido.
+// Cliente aparte para todo lo que abre sesiones (login, registro, refresh...): no guarda sesión ni
+// auto-refresca en el servidor, así la sesión de un usuario no queda pegada al cliente compartido.
 export const crearClienteAuth = () => createClient(supabaseUrl, supabaseKey, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
 });

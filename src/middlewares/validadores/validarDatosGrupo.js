@@ -1,9 +1,9 @@
 import validadores from '../../helpers/validadores.js';
 import { rechazar, tieneNul, validarIdEnRuta } from './comunes.js';
+import { MAX_INTEGRANTES_GRUPO } from '../../helpers/limitesGrupo.js';
 
 const LIMITE_POR_DEFECTO = 50;
 const LIMITE_MAXIMO = 100;
-const MAX_INTEGRANTES_GRUPO = 50;
 const MAX_MIEMBROS_INVITADOS = MAX_INTEGRANTES_GRUPO - 1; // el creador ocupa un lugar
 
 const MIN_NOMBRE_GRUPO = 3;
@@ -204,10 +204,7 @@ const validarDatosMensajeGrupo = (req, res, next) => {
     next();
 };
 
-// rechazar y tieneNul viven en comunes.js; se re-exportan por compatibilidad
 export {
-    rechazar,
-    tieneNul,
     validarGrupoId,
     validarMiembroId,
     validarDatosEditarGrupo,

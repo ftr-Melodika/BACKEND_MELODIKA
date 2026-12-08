@@ -1,10 +1,12 @@
 // Estados de una amistad guardados en la base
+export const ESTADO_PENDIENTE = 'pendiente';
 export const ESTADO_ACEPTADA = 'aceptada';
 export const ESTADO_RECHAZADA = 'rechazada';
 
 // Estados de la relación entre dos perfiles que ve la app
-export const RELACION_NINGUNA = 'ninguna';
+const RELACION_NINGUNA = 'ninguna';
 export const RELACION_AMIGOS = 'amigos';
+export const RELACION_PROPIA = 'propia';
 
 export const mismoPerfil = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 

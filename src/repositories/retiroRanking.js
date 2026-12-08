@@ -1,12 +1,12 @@
 // Sacar a alguien de un ranking. Lo usan salir del ranking, salir del grupo y dar de baja el perfil,
 // cada uno dentro de su propia transacción.
+import { joinMiembroActivo } from './miembrosActivos.js';
 
 // Participantes que siguen contando: están en el grupo y tienen el perfil activo
 const PARTICIPANTES_VIGENTES = `
     SELECT rp.perfil_id, rp.created_at
     FROM ranking_participantes rp
-    JOIN chat_participantes cp ON cp.chat_id = rp.chat_id AND cp.perfil_id = rp.perfil_id
-    JOIN perfiles p ON p.id = rp.perfil_id AND p.activo = true
+    ${joinMiembroActivo('rp')}
     WHERE rp.chat_id = $1
 `;
 

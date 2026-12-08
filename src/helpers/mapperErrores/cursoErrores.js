@@ -1,6 +1,9 @@
 import status from "http-status-codes";
 import { traducirErrorDB, traducirErrorAccesoPerfil } from "./erroresComunes.js";
 
+// La app reconoce el caso por este código, sin leer el texto
+const CODIGO_LECCION_YA_COMPLETADA = "LECCION_YA_COMPLETADA";
+
 export function mapCursoError(error) {
     // 1. Primero buscamos si es un error de la base de datos
     const errorBD = traducirErrorDB(error);
@@ -13,6 +16,7 @@ export function mapCursoError(error) {
     // 3. Si no lo es, evaluamos los mensajes de nuestros Services
     let codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
     let mensajeUsuario;
+    let codigo;
 
     switch (error.message) {
         case "Curso no encontrado.":
@@ -23,10 +27,15 @@ export function mapCursoError(error) {
         case "Ya habías reclamado el XP de este ejercicio.":
             codigoEstado = status.BAD_REQUEST;
             mensajeUsuario = "El progreso de este ejercicio ya fue registrado previamente.";
+            codigo = CODIGO_LECCION_YA_COMPLETADA;
             break;
         case "La lección todavía está bloqueada.":
             codigoEstado = status.FORBIDDEN;
             mensajeUsuario = "Completá las lecciones anteriores antes de hacer esta.";
+            break;
+        case "El curso todavía está bloqueado.":
+            codigoEstado = status.FORBIDDEN;
+            mensajeUsuario = "Completá los cursos anteriores antes de hacer este.";
             break;
         case "No has completado todos los ejercicios del curso.":
             codigoEstado = status.FORBIDDEN;
@@ -39,5 +48,5 @@ export function mapCursoError(error) {
             break;
     }
 
-    return { codigoEstado, mensajeUsuario };
+    return { codigoEstado, mensajeUsuario, ...(codigo && { codigo }) };
 }

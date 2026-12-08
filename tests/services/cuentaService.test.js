@@ -6,6 +6,7 @@ const auth = {};          // comportamiento del cliente de login/refresh (authCl
 const compartido = {};    // comportamiento del cliente compartido (supabase)
 const repo = { eliminarPorAuthId: async () => {} };
 const clientesCreados = [];
+const olvidadas = []; // cuentas que se pidió olvidar de la memoria
 
 const resetAuth = () => {
     auth.signInWithPassword = async () => ({ data: { session: null, user: null }, error: null });
@@ -15,6 +16,10 @@ const resetAuth = () => {
     auth.resetPasswordForEmail = async () => ({ error: null });
     auth.verifyOtp = async () => ({ error: null });
     auth.cerrarTodas = async () => ({ error: null });
+    auth.usarSesion = async () => ({ error: null });
+    auth.cerrarOtras = async () => ({ error: null });
+    auth.cerrarCliente = async () => ({ error: null });
+    olvidadas.length = 0;
     compartido.signUp = async () => ({ data: { user: null }, error: null });
     repo.eliminarPorAuthId = async () => {};
 };
@@ -33,7 +38,10 @@ class AuthRepositoryFalso {
         });
     }
     cerrarSesion(accessToken, refreshToken) { return auth.cerrarSesion(accessToken, refreshToken); }
-    actualizarPassword(cliente, passwordNueva) { return auth.updateUser({ password: passwordNueva }); }
+    actualizarPassword(cliente, passwordNueva) { return auth.updateUser({ password: passwordNueva }, cliente); }
+    usarSesion(cliente, accessToken) { return auth.usarSesion(cliente, accessToken); }
+    cerrarOtrasSesiones(accessToken) { return auth.cerrarOtras(accessToken); }
+    cerrarSesionDelCliente(cliente) { return auth.cerrarCliente(cliente); }
     enviarRecuperacionPassword(email) { return auth.resetPasswordForEmail(email); }
     verificarCodigoRecuperacion(cliente, tokenHash) { return auth.verifyOtp(tokenHash); }
     cerrarTodasLasSesiones() { return auth.cerrarTodas(); }
@@ -43,6 +51,9 @@ class CuentaRepositoryFalso {
     eliminarPorAuthId(...a) { return repo.eliminarPorAuthId(...a); }
 }
 mock.module(url('../../src/repositories/cuentaRepository.js'), { defaultExport: CuentaRepositoryFalso });
+mock.module(url('../../src/services/perfilService.js'), {
+    defaultExport: { olvidarCuenta: (authId) => olvidadas.push(authId) },
+});
 
 const CuentaService = (await import('../../src/services/cuentaService.js')).default;
 const servicio = new CuentaService();
@@ -74,6 +85,17 @@ test('login con credenciales malas lanza el mensaje y el status de Supabase', as
     });
 });
 
+test('login y registro sin conexión con Supabase lanzan 503', async () => {
+    for (const estado of [0, 502, 503]) {
+        const error = { message: 'x', status: estado };
+        auth.signInWithPassword = async () => ({ data: {}, error });
+        compartido.signUp = async () => ({ data: {}, error });
+        const esperado = { status: 503, message: 'Sin conexión con el servicio de cuentas' };
+        await assert.rejects(() => servicio.login('a@a.com', 'x'), esperado);
+        await assert.rejects(() => servicio.registrar({ email: 'n@n.com', password: 'p' }), esperado);
+    }
+});
+
 // ---------- refrescarSesion ----------
 test('refrescarSesion devuelve la sesión nueva', async () => {
     let args;
@@ -102,6 +124,42 @@ test('refrescarSesion con data indefinida lanza 401 (no revienta)', async () => 
     await assert.rejects(() => servicio.refrescarSesion('x'), { status: 401 });
 });
 
+test('refrescarSesion con un fallo pasajero de Supabase lanza 503, no 401', async () => {
+    const fallos = [{ status: 0 }, { status: 429 }, { status: 500 }, { status: 504 }, { name: 'AuthUnknownError' }];
+    for (const fallo of fallos) {
+        auth.refreshSession = async () => ({ data: { session: null }, error: { message: 'x', ...fallo } });
+        await assert.rejects(() => servicio.refrescarSesion('x'),
+            { status: 503, message: 'Sin conexión con el servicio de cuentas' }, JSON.stringify(fallo));
+    }
+});
+
+test('refrescarSesion con un refresh token rechazado (400/401/403) sigue dando 401', async () => {
+    for (const estado of [400, 401, 403]) {
+        auth.refreshSession = async () => ({ data: {}, error: { message: 'x', status: estado } });
+        await assert.rejects(() => servicio.refrescarSesion('x'), { status: 401 });
+    }
+});
+
+test('refrescarSesion responde 503 a los 8 s aunque Supabase siga reintentando', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let fallarTarde;
+    auth.refreshSession = () => new Promise((_, rechazar) => { fallarTarde = rechazar; });
+    let resultado;
+    const pedido = servicio.refrescarSesion('x').catch((error) => { resultado = error; });
+
+    t.mock.timers.tick(7999);
+    await new Promise(setImmediate);
+    assert.equal(resultado, undefined, 'todavía está esperando');
+    t.mock.timers.tick(1);
+    await pedido;
+    assert.equal(resultado.status, 503);
+    assert.equal(resultado.message, 'Sin conexión con el servicio de cuentas');
+
+    // El fallo que llega después ya está atendido: no queda como promesa rechazada sin manejar
+    fallarTarde(new Error('tarde'));
+    await new Promise(setImmediate);
+});
+
 // ---------- registrar ----------
 test('registrar envía email, password y metadatos y devuelve el usuario', async () => {
     let args;
@@ -112,6 +170,11 @@ test('registrar envía email, password y metadatos y devuelve el usuario', async
         options: { data: { nombre: 'N', apellido: 'A', telefono: '11' } },
     });
     assert.deepEqual(r, { user: { id: 'n1' } });
+});
+
+test('registrar conserva el código de Supabase para el mapper', async () => {
+    compartido.signUp = async () => ({ data: {}, error: { message: 'x', status: 422, code: 'weak_password' } });
+    await assert.rejects(() => servicio.registrar({}), { status: 422, code: 'weak_password' });
 });
 
 test('registrar con error de Supabase lanza mensaje y status', async () => {
@@ -139,6 +202,7 @@ test('tieneContraseña usa "provider" si no hay lista "providers"', () => {
 });
 
 // ---------- confirmarPassword ----------
+const CREDENCIALES_MALAS = { message: 'Invalid login credentials', code: 'invalid_credentials', status: 400 };
 test('confirmarPassword rechaza una contraseña vacía, en blanco o no string con 400', async () => {
     for (const mala of ['', '   ', undefined, null, 123]) {
         await assert.rejects(() => servicio.confirmarPassword(usuarioEmail, mala), (e) => {
@@ -150,12 +214,27 @@ test('confirmarPassword rechaza una contraseña vacía, en blanco o no string co
 });
 
 test('confirmarPassword con contraseña incorrecta lanza 403 sin exponer el detalle', async () => {
-    auth.signInWithPassword = async () => ({ data: {}, error: { message: 'detalle', status: 400 } });
+    auth.signInWithPassword = async () => ({ data: {}, error: CREDENCIALES_MALAS });
     await assert.rejects(() => servicio.confirmarPassword(usuarioEmail, 'mala'), (e) => {
         assert.equal(e.message, 'Contraseña incorrecta');
         assert.equal(e.status, 403);
         return true;
     });
+});
+
+test('confirmarPassword: un corte da 503, el límite 429 y nada de eso es "contraseña incorrecta"', async () => {
+    const casos = [
+        [{ status: 0 }, 503, 'Sin conexión con el servicio de cuentas'],
+        [{ status: 502 }, 503, 'Sin conexión con el servicio de cuentas'],
+        [{ name: 'AuthUnknownError' }, 503, 'Sin conexión con el servicio de cuentas'],
+        [{ status: 429 }, 429, 'Demasiados intentos con la contraseña'],
+        [{ status: 400, code: 'user_banned', message: 'detalle' }, 500, 'detalle'],
+    ];
+    for (const [fallo, estado, mensaje] of casos) {
+        auth.signInWithPassword = async () => ({ data: {}, error: { message: 'x', ...fallo } });
+        await assert.rejects(() => servicio.confirmarPassword(usuarioEmail, 'ok'),
+            { status: estado, message: mensaje }, JSON.stringify(fallo));
+    }
 });
 
 test('confirmarPassword correcta devuelve la sesión y usa el email del usuario', async () => {
@@ -183,11 +262,17 @@ test('eliminarCuenta de cuenta con contraseña la confirma y luego elimina por a
 });
 
 test('eliminarCuenta con contraseña incorrecta no elimina nada', async () => {
-    auth.signInWithPassword = async () => ({ data: {}, error: { message: 'x' } });
+    auth.signInWithPassword = async () => ({ data: {}, error: CREDENCIALES_MALAS });
     let eliminado = false;
     repo.eliminarPorAuthId = async () => { eliminado = true; };
     await assert.rejects(() => servicio.eliminarCuenta(usuarioEmail, 'mala'), { status: 403 });
     assert.equal(eliminado, false);
+    assert.deepEqual(olvidadas, []);
+});
+
+test('eliminarCuenta olvida la cuenta recordada', async () => {
+    await servicio.eliminarCuenta(usuarioGoogle);
+    assert.deepEqual(olvidadas, ['u2']);
 });
 
 test('eliminarCuenta sin contraseña falla con 400 y no elimina', async () => {
@@ -216,31 +301,81 @@ test('cambiarPassword rechaza cuentas sin contraseña con 400', async () => {
     });
 });
 
-test('cambiarPassword confirma la actual con un cliente propio y actualiza la nueva', async () => {
-    let nueva;
-    auth.signInWithPassword = async () => ({ data: { session: SESION }, error: null });
-    auth.updateUser = async (a) => { nueva = a; return { error: null }; };
-    await servicio.cambiarPassword(usuarioEmail, 'actual', 'nueva');
-    assert.deepEqual(nueva, { password: 'nueva' });
-    assert.equal(clientesCreados.length, 1);
+// Registra qué se hizo con qué sesión: "temporal" (la de confirmar la clave) o "app" (la del pedido)
+const espiarCambio = () => {
+    const pasos = [];
+    const cual = (cliente) => (cliente === clientesCreados[0] ? 'temporal' : 'app');
+    auth.signInWithPassword = async (_a, cliente) => { pasos.push(`confirmar:${cual(cliente)}`); return { data: { session: SESION }, error: null }; };
+    auth.usarSesion = async (cliente, token) => { pasos.push(`usar:${cual(cliente)}:${token}`); return { error: null }; };
+    auth.updateUser = async (_a, cliente) => { pasos.push(`guardar:${cual(cliente)}`); return { error: null }; };
+    auth.cerrarOtras = async (token) => { pasos.push(`cerrarOtras:${token}`); return { error: null }; };
+    auth.cerrarCliente = async (cliente) => { pasos.push(`cerrar:${cual(cliente)}`); return { error: null }; };
+    return pasos;
+};
+
+const cambiar = () => servicio.cambiarPassword(usuarioEmail, 'actual', 'nueva', 'TOKEN-APP');
+
+test('cambiarPassword guarda con la sesión de la app y cierra las otras con su token', async () => {
+    const pasos = espiarCambio();
+    await cambiar();
+    assert.deepEqual(pasos, ['confirmar:temporal', 'usar:app:TOKEN-APP', 'guardar:app', 'cerrarOtras:TOKEN-APP']);
+});
+
+test('cambiarPassword: si Supabase pide una sesión reciente, usa la temporal y la cierra', async () => {
+    const pasos = espiarCambio();
+    const guardar = auth.updateUser;
+    auth.updateUser = async (a, cliente) => {
+        await guardar(a, cliente);
+        return { error: cliente === clientesCreados[0] ? null : { status: 400, code: 'reauthentication_needed' } };
+    };
+    await cambiar();
+    assert.deepEqual(pasos.slice(2), ['guardar:app', 'guardar:temporal', 'cerrar:temporal']);
 });
 
 test('cambiarPassword con contraseña actual incorrecta no actualiza', async () => {
-    auth.signInWithPassword = async () => ({ data: {}, error: { message: 'x' } });
-    let actualizado = false;
-    auth.updateUser = async () => { actualizado = true; return { error: null }; };
-    await assert.rejects(() => servicio.cambiarPassword(usuarioEmail, 'mala', 'nueva'), { status: 403 });
-    assert.equal(actualizado, false);
+    const pasos = espiarCambio();
+    auth.signInWithPassword = async () => ({ data: {}, error: CREDENCIALES_MALAS });
+    await assert.rejects(cambiar, { status: 403 });
+    assert.deepEqual(pasos, []);
 });
 
-test('cambiarPassword propaga el error de Supabase al actualizar', async () => {
-    auth.signInWithPassword = async () => ({ data: { session: SESION }, error: null });
+test('cambiarPassword: si falla al actualizar lanza el error y cierra solo la sesión temporal', async () => {
+    const pasos = espiarCambio();
     auth.updateUser = async () => ({ error: { message: 'Password too weak', status: 422 } });
-    await assert.rejects(() => servicio.cambiarPassword(usuarioEmail, 'actual', 'x'), (e) => {
-        assert.equal(e.message, 'Password too weak');
-        assert.equal(e.status, 422);
-        return true;
-    });
+    await assert.rejects(cambiar, { message: 'Password too weak', status: 422 });
+    assert.deepEqual(pasos.slice(2), ['cerrar:temporal']);
+});
+
+test('cambiarPassword: corte o límite al actualizar -> 503 / 429', async () => {
+    espiarCambio();
+    auth.updateUser = async () => ({ error: { status: 500, message: 'x' } });
+    await assert.rejects(cambiar, { status: 503, message: 'Sin conexión con el servicio de cuentas' });
+    auth.updateUser = async () => ({ error: { status: 429, message: 'x' } });
+    await assert.rejects(cambiar, { status: 429, message: 'Demasiados intentos con la contraseña' });
+});
+
+test('cambiarPassword: si la clave ya cambió y falla el cierre, no da error y solo avisa', async () => {
+    const aviso = mock.method(console, 'warn', () => {});
+    espiarCambio();
+    auth.cerrarOtras = async () => ({ error: { status: 500 } });
+    await cambiar();
+    auth.cerrarOtras = async () => { throw new Error('sin red'); };
+    await cambiar();
+    assert.equal(aviso.mock.callCount(), 2);
+    assert.ok(!JSON.stringify(aviso.mock.calls.map((c) => c.arguments)).includes('TOKEN-APP'));
+    aviso.mock.restore();
+});
+
+test('cambiarPassword no espera más de lo que aguanta la app si Supabase no responde', async (t) => {
+    espiarCambio();
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    auth.updateUser = () => new Promise(() => {});
+    let resultado;
+    const pedido = cambiar().catch((error) => { resultado = error; });
+    await new Promise(setImmediate);
+    t.mock.timers.tick(4000);
+    await pedido;
+    assert.equal(resultado.status, 503);
 });
 
 test('cerrarSesion: delega en el repositorio y avisa que se cerró', async () => {

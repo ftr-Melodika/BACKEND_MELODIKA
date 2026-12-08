@@ -32,6 +32,17 @@ test('temario: los nombres de clase son "<curso>.<n> · <título>" y no se repit
     });
 });
 
+test('cada lección tiene una clave fija, única y sin números de orden', () => {
+    const claves = todasLasClases().map((l) => l.clave);
+    assert.equal(claves.length, 58);
+    for (const clave of claves) assert.match(clave ?? '', /^[a-z]+(-[a-z]+)*$/);
+    assert.equal(new Set(claves).size, claves.length);
+    // Muestras: si alguna cambia, se pierde el progreso de los alumnos
+    assert.equal(clase(1, 1).clave, 'afinar-la-guitarra');
+    assert.equal(clase(6, 1).clave, 'acorde-mi-menor');
+    assert.equal(clase(13, 5).clave, 'cambios-con-fa');
+});
+
 test('1.1: afinación con tolerancia de 10 cents y cuerdas de la 6 a la 1', () => {
     const pr = clase(1, 1).practica;
     assert.equal(pr.tipo, 'afinacion');

@@ -3,10 +3,10 @@ import RankingRepository from '../repositories/rankingRepository.js';
 import perfilService from './perfilService.js';
 import grupoService from './grupoService.js';
 import { mismoPerfil } from '../helpers/relacionAmistad.js';
+import { puedePublicarEnGrupo } from '../helpers/rolesGrupo.js';
+import { errorConEstado } from '../helpers/errorConEstado.js';
 
 const rankingRepository = new RankingRepository();
-
-const errorConEstado = (mensaje, codigoEstado) => Object.assign(new Error(mensaje), { status: codigoEstado });
 
 const MENSAJE_CAMBIOS_INVALIDOS = "Los cambios del ranking no son válidos";
 
@@ -28,7 +28,7 @@ class RankingService {
     // Toda acción sobre el ranking de un grupo exige perfil propio y ser miembro del grupo
     async _validarAcceso(authId, perfilId, grupoId) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
-        await grupoService.exigirMembresia(grupoId, perfilId);
+        return grupoService.exigirMembresia(grupoId, perfilId);
     }
 
     async _exigirCreador(authId, perfilId, grupoId) {
@@ -82,8 +82,12 @@ class RankingService {
         return this._armarDetalle(grupoId, perfilId);
     }
 
+    // La invitación se publica en el chat: quien no puede escribir ahí tampoco puede invitar
     async invitar(authId, perfilId, grupoId) {
-        await this._validarAcceso(authId, perfilId, grupoId);
+        const grupo = await this._validarAcceso(authId, perfilId, grupoId);
+        if (!puedePublicarEnGrupo(grupo)) {
+            throw errorConEstado("Solo los admins pueden invitar al ranking", status.FORBIDDEN);
+        }
 
         if (!await rankingRepository.crearConInvitacion(grupoId, perfilId)) {
             throw errorConEstado("El grupo ya tiene un ranking", status.CONFLICT);

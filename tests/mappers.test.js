@@ -4,7 +4,7 @@ import { mapCursoError } from '../src/helpers/mapperErrores/cursoErrores.js';
 import { mapCancionError } from '../src/helpers/mapperErrores/cancionErrores.js';
 import { mapPerfilError } from '../src/helpers/mapperErrores/perfilErrores.js';
 import { mapRankingError } from '../src/helpers/mapperErrores/rankingErrores.js';
-import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError } from '../src/helpers/mapperErrores/cuentaErrores.js';
+import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRegisterError } from '../src/helpers/mapperErrores/cuentaErrores.js';
 import { traducirErrorDB } from '../src/helpers/mapperErrores/erroresComunes.js';
 
 test('errores comunes de la base: conexión caída, ID inválido, sin código conocido', () => {
@@ -26,6 +26,16 @@ test('cursos: error desconocido sin status -> 500 con mensaje genérico (no expo
     const r = mapCursoError(new Error('algo interno raro'));
     assert.equal(r.codigoEstado, 500);
     assert.ok(!r.mensajeUsuario.includes('interno raro'));
+});
+
+test('cursos: curso bloqueado 403, y la lección ya completada lleva su código fijo', () => {
+    assert.deepEqual(mapCursoError(new Error('El curso todavía está bloqueado.')),
+        { codigoEstado: 403, mensajeUsuario: 'Completá los cursos anteriores antes de hacer este.' });
+    assert.deepEqual(mapCursoError(new Error('Ya habías reclamado el XP de este ejercicio.')), {
+        codigoEstado: 400,
+        mensajeUsuario: 'El progreso de este ejercicio ya fue registrado previamente.',
+        codigo: 'LECCION_YA_COMPLETADA',
+    });
 });
 
 test('canciones: no encontrada y error interno', () => {
@@ -75,6 +85,41 @@ test('refresh: sesión inválida -> 401 con el mismo texto de siempre', () => {
     const r = mapRefrescarError(Object.assign(new Error('Sesión inválida, iniciá sesión de nuevo'), { status: 401 }));
     assert.deepEqual(r, { codigoEstado: 401, mensajeUsuario: 'Sesión inválida, iniciá sesión de nuevo' });
     assert.equal(mapRefrescarError(new Error('boom')).codigoEstado, 500);
+    const sinConexion = Object.assign(new Error('Sin conexión con el servicio de cuentas'), { status: 503 });
+    for (const mapper of [mapLoginError, mapRegisterError]) {
+        assert.equal(mapper(sinConexion).codigoEstado, 503);
+        assert.equal(mapper(sinConexion).mensajeUsuario, 'No pudimos conectarnos. Probá de nuevo en un rato.');
+    }
+    assert.deepEqual(mapRefrescarError(sinConexion),
+        { codigoEstado: 503, mensajeUsuario: 'No pudimos conectarnos. Probá de nuevo en un rato.' });
+});
+
+test('perfiles: los fallos de la base al editar o eliminar dan 503, no un 500 genérico', () => {
+    for (const texto of ['No se pudo eliminar el perfil en la base de datos', 'No se pudo actualizar el perfil en la base de datos']) {
+        assert.equal(mapPerfilError(new Error(texto)).codigoEstado, 503, texto);
+    }
+});
+
+test('perfil: username repetido con el índice de la 019 sigue siendo "usuario en uso"', () => {
+    const r = mapPerfilError({ code: '23505', constraint: 'perfiles_username_activo_unico', message: 'x' });
+    assert.deepEqual(r, { codigoEstado: 409, mensajeUsuario: 'El nombre de usuario ya está en uso.' });
+});
+
+test('registro: reconoce el status 422 y los códigos de Supabase', () => {
+    const registrado = 'El correo electrónico ya está registrado.';
+    assert.equal(mapRegisterError({ status: 422, message: 'User already registered' }).mensajeUsuario, registrado);
+    assert.deepEqual(mapRegisterError({ status: 422, message: 'x', code: 'user_already_exists' }),
+        { codigoEstado: 422, mensajeUsuario: registrado });
+    assert.match(mapRegisterError({ status: 422, message: 'x', code: 'weak_password' }).mensajeUsuario, /contraseña/);
+});
+
+test('contraseña: sin conexión -> 503 y demasiados intentos -> 429, al cambiarla y al eliminar la cuenta', () => {
+    for (const mapper of [mapCambiarPasswordError, mapEliminarCuentaError]) {
+        assert.deepEqual(mapper(new Error('Sin conexión con el servicio de cuentas')),
+            { codigoEstado: 503, mensajeUsuario: 'No pudimos conectarnos. Probá de nuevo en un rato.' });
+        assert.deepEqual(mapper(new Error('Demasiados intentos con la contraseña')),
+            { codigoEstado: 429, mensajeUsuario: 'Demasiados intentos. Por favor, esperá unos minutos.' });
+    }
 });
 
 test('cursos: errores de acceso al perfil se traducen por erroresComunes', () => {

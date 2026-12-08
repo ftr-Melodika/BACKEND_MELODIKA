@@ -3,14 +3,15 @@ import { cursoService } from './cursoService.js';
 import perfilService from './perfilService.js';
 import invitacionAmistadService from './invitacionAmistadService.js';
 import { mismoPerfil, describirRelacion, ESTADO_ACEPTADA, ESTADO_RECHAZADA, RELACION_AMIGOS } from '../helpers/relacionAmistad.js';
+import { aPerfilPublico } from '../helpers/perfilPublico.js';
 
 const amistadRepository = new AmistadRepository();
 
 const ESTADO_POR_ACCION = { aceptar: ESTADO_ACEPTADA, rechazar: ESTADO_RECHAZADA };
 
-const aPerfilResumido = (fila) => ({
+const aAmistadConPerfil = (fila) => ({
     amistadId: fila.amistad_id,
-    perfil: { id: fila.id, nombre: fila.nombre, username: fila.username, avatarUrl: fila.avatar_url },
+    perfil: aPerfilPublico(fila),
 });
 
 class AmistadService {
@@ -53,7 +54,10 @@ class AmistadService {
         const otro = await this._obtenerPerfilActivo(otroId);
 
         const esPropio = mismoPerfil(perfilId, otro.id);
-        const amistad = esPropio ? null : await amistadRepository.obtenerEntre(perfilId, otro.id);
+        const [amistad, totalAmigos] = await Promise.all([
+            esPropio ? null : amistadRepository.obtenerEntre(perfilId, otro.id),
+            amistadRepository.contarAmigos(otro.id),
+        ]);
         const relacion = describirRelacion(amistad, perfilId);
         const puedeVerEstadisticas = otro.esPublico || esPropio || relacion.estado === RELACION_AMIGOS;
 
@@ -64,7 +68,7 @@ class AmistadService {
             avatarUrl: otro.avatarUrl,
             esPublico: otro.esPublico,
             esPropio,
-            totalAmigos: await amistadRepository.contarAmigos(otro.id),
+            totalAmigos,
             relacion,
             puedeVerEstadisticas,
             estadisticas: null,
@@ -115,11 +119,17 @@ class AmistadService {
         await perfilService.validarAccesoPerfil(authId, perfilId);
         const filas = await amistadRepository.listarSolicitudesPendientes(perfilId);
 
-        const aSolicitud = (fila) => ({ ...aPerfilResumido(fila), createdAt: fila.created_at });
+        const aSolicitud = (fila) => ({ ...aAmistadConPerfil(fila), createdAt: fila.created_at });
         return {
             recibidas: filas.filter(fila => fila.recibida).map(aSolicitud),
             enviadas: filas.filter(fila => !fila.recibida).map(aSolicitud),
         };
+    }
+
+    // Para la campanita: solo el número, sin traer las fotos de cada solicitud
+    async contarSolicitudes(authId, perfilId) {
+        await perfilService.validarAccesoPerfil(authId, perfilId);
+        return { recibidas: await amistadRepository.contarSolicitudesRecibidas(perfilId) };
     }
 
     async responderSolicitud(authId, perfilId, amistadId, accion) {
@@ -142,7 +152,7 @@ class AmistadService {
         await perfilService.validarAccesoPerfil(authId, perfilId);
 
         const fueEliminada = await amistadRepository.eliminar(amistadId, perfilId);
-        if (fueEliminada) return;
+        if (fueEliminada) return { amistadId };
 
         const amistad = await this._obtenerAmistad(amistadId);
         const participa = mismoPerfil(amistad.perfil_1_id, perfilId) || mismoPerfil(amistad.perfil_2_id, perfilId);
@@ -161,7 +171,7 @@ class AmistadService {
     async listarAmigos(authId, perfilId) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
         const filas = await amistadRepository.listarAmigos(perfilId);
-        return filas.map(aPerfilResumido);
+        return filas.map(aAmistadConPerfil);
     }
 }
 

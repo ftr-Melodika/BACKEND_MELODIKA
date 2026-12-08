@@ -1,86 +1,25 @@
 import status from "http-status-codes";
-import validadores from "../validadores.js";
-import { traducirErrorDB, traducirErrorAccesoPerfil } from "./erroresComunes.js";
+import { crearMapperModulo, ERROR_AL_PROCESAR } from "./erroresComunes.js";
+import { MENSAJES_ERROR_DB } from "../manejoErrores/mensajesErrorDB.js";
 
-export function mapAmistadError(error) {
-    // 23505: ya existe la fila (par de perfiles) en la tabla de amistades
-    if (validadores.obtenerCodigoDb(error) === "23505") {
-        return { codigoEstado: status.CONFLICT, mensajeUsuario: "Ya existe una solicitud o amistad con este perfil." };
-    }
+const caso = (codigoEstado, mensajeUsuario) => ({ codigoEstado, mensajeUsuario });
 
-    // 23503: el perfil indicado ya no existe
-    if (validadores.obtenerCodigoDb(error) === "23503") {
-        return { codigoEstado: status.BAD_REQUEST, mensajeUsuario: "No se pudo completar la operación: el perfil indicado no existe." };
-    }
-
-    const errorBD = traducirErrorDB(error);
-    if (errorBD) return errorBD;
-
-    const errorAcceso = traducirErrorAccesoPerfil(error.message);
-    if (errorAcceso) return errorAcceso;
-
-    let codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
-    let mensajeUsuario;
-
-    switch (error.message) {
-        case "No se pudo procesar la solicitud de amistad.":
-            mensajeUsuario = "Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde.";
-            codigoEstado = status.INTERNAL_SERVER_ERROR;
-            break;
-        case "No se pudo procesar la invitación de amistad.":
-            mensajeUsuario = "Hubo un problema con el link de invitación. Intentá de nuevo más tarde.";
-            codigoEstado = status.INTERNAL_SERVER_ERROR;
-            break;
-        case "Invitación no válida":
-            mensajeUsuario = "Este link de invitación no es válido o ya fue reemplazado.";
-            codigoEstado = status.NOT_FOUND;
-            break;
-        case "No existe un perfil con ese username":
-            mensajeUsuario = "No encontramos a nadie con ese nombre de usuario.";
-            codigoEstado = status.NOT_FOUND;
-            break;
-        case "No podés enviarte una solicitud a vos mismo":
-            mensajeUsuario = "No podés enviarte una solicitud de amistad a vos mismo.";
-            codigoEstado = status.BAD_REQUEST;
-            break;
-        case "Ya son amigos":
-            mensajeUsuario = "Ya son amigos.";
-            codigoEstado = status.CONFLICT;
-            break;
-        case "Ya le enviaste una solicitud a este perfil":
-            mensajeUsuario = "Ya le enviaste una solicitud a este perfil.";
-            codigoEstado = status.CONFLICT;
-            break;
-        case "Este perfil ya te envió una solicitud":
-            mensajeUsuario = "Este perfil ya te envió una solicitud. Podés aceptarla desde tus solicitudes.";
-            codigoEstado = status.CONFLICT;
-            break;
-        case "Ya existe una solicitud o amistad con este perfil":
-            mensajeUsuario = "Ya existe una solicitud o amistad con este perfil.";
-            codigoEstado = status.CONFLICT;
-            break;
-        case "Solicitud no encontrada":
-            mensajeUsuario = "No encontramos esa solicitud.";
-            codigoEstado = status.NOT_FOUND;
-            break;
-        case "No podés responder esta solicitud":
-            mensajeUsuario = "Solo quien recibió la solicitud puede responderla.";
-            codigoEstado = status.FORBIDDEN;
-            break;
-        case "La solicitud ya fue respondida":
-            mensajeUsuario = "Esta solicitud ya fue respondida.";
-            codigoEstado = status.CONFLICT;
-            break;
-        case "No podés eliminar esta solicitud":
-            mensajeUsuario = "No tenés permisos para eliminar esta solicitud.";
-            codigoEstado = status.FORBIDDEN;
-            break;
-        default:
-            mensajeUsuario = codigoEstado >= 500
-                ? "Hubo un error interno en el servidor"
-                : "No se pudo completar la operación con las amistades.";
-            break;
-    }
-
-    return { codigoEstado, mensajeUsuario };
-}
+export const mapAmistadError = crearMapperModulo({
+    mensajeFilaInexistente: "No se pudo completar la operación: el perfil indicado no existe.",
+    mensajeGenerico: "No se pudo completar la operación con las amistades.",
+    casos: {
+        [MENSAJES_ERROR_DB.GESTIONAR_AMISTADES]: ERROR_AL_PROCESAR,
+        [MENSAJES_ERROR_DB.GESTIONAR_INVITACIONES]: caso(status.INTERNAL_SERVER_ERROR, "Hubo un problema con el link de invitación. Intentá de nuevo más tarde."),
+        "Invitación no válida": caso(status.NOT_FOUND, "Este link de invitación no es válido o ya fue reemplazado."),
+        "No existe un perfil con ese username": caso(status.NOT_FOUND, "No encontramos a nadie con ese nombre de usuario."),
+        "No podés enviarte una solicitud a vos mismo": caso(status.BAD_REQUEST, "No podés enviarte una solicitud de amistad a vos mismo."),
+        "Ya son amigos": caso(status.CONFLICT, "Ya son amigos."),
+        "Ya le enviaste una solicitud a este perfil": caso(status.CONFLICT, "Ya le enviaste una solicitud a este perfil."),
+        "Este perfil ya te envió una solicitud": caso(status.CONFLICT, "Este perfil ya te envió una solicitud. Podés aceptarla desde tus solicitudes."),
+        "Ya existe una solicitud o amistad con este perfil": caso(status.CONFLICT, "Ya existe una solicitud o amistad con este perfil."),
+        "Solicitud no encontrada": caso(status.NOT_FOUND, "No encontramos esa solicitud."),
+        "No podés responder esta solicitud": caso(status.FORBIDDEN, "Solo quien recibió la solicitud puede responderla."),
+        "La solicitud ya fue respondida": caso(status.CONFLICT, "Esta solicitud ya fue respondida."),
+        "No podés eliminar esta solicitud": caso(status.FORBIDDEN, "No tenés permisos para eliminar esta solicitud."),
+    },
+});

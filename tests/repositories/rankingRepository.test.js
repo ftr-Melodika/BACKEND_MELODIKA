@@ -25,6 +25,11 @@ describe('RankingRepository.listarDePerfil', () => {
         assert.deepEqual(await repo.listarDePerfil('p1'), rows);
         assert.deepEqual(pool.llamadas[0].params, ['p1']);
     });
+    test('solo numera los rankings donde participa el perfil (filtro dentro del CTE)', async () => {
+        await repo.listarDePerfil('p1');
+        assert.match(pool.llamadas[0].sql,
+            /rp\.chat_id IN \(SELECT chat_id FROM ranking_participantes WHERE perfil_id = \$1\)\s*\)\s*SELECT c\.id/);
+    });
     test('el SQL solo cuenta perfiles activos y desempata por xp, racha y antigüedad', async () => {
         await repo.listarDePerfil('p1');
         assert.match(pool.llamadas[0].sql, /p\.activo = true/);
@@ -74,15 +79,17 @@ describe('RankingRepository.crearConInvitacion', () => {
     test('crea ranking, suma al creador y deja el mensaje; COMMIT y libera', async () => {
         pool.responder(/INSERT INTO grupo_rankings/, { rows: [{ chat_id: 'g1' }] });
         assert.equal(await repo.crearConInvitacion('g1', 'p1'), true);
-        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'INSERT', 'INSERT', 'COMMIT']);
-        assert.deepEqual(pool.llamadas[1].params, ['g1', 'p1']);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'INSERT', 'WITH', 'COMMIT']);
+        assert.match(pool.llamadas[1].sql, /FOR NO KEY UPDATE/);
         assert.deepEqual(pool.llamadas[2].params, ['g1', 'p1']);
-        assert.deepEqual(pool.llamadas[3].params, ['g1', 'p1', 'Invitó al grupo a un ranking', 'invitacion_ranking']);
+        assert.deepEqual(pool.llamadas[3].params, ['g1', 'p1']);
+        assert.match(pool.llamadas[4].sql, /clock_timestamp\(\)/);
+        assert.deepEqual(pool.llamadas[4].params, ['g1', 'p1', 'Invitó al grupo a un ranking', 'invitacion_ranking']);
         assert.equal(liberados, 1);
     });
     test('si el grupo ya tenía ranking: COMMIT sin escrituras, false y no inserta nada más', async () => {
         assert.equal(await repo.crearConInvitacion('g1', 'p1'), false);
-        assert.deepEqual(verbos(), ['BEGIN', 'INSERT', 'COMMIT']);
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'COMMIT']);
         assert.equal(liberados, 1);
     });
     test('error en un paso intermedio: ROLLBACK, libera y lanza el error traducido', async () => {
@@ -125,6 +132,24 @@ describe('RankingRepository.entrarOSolicitar', () => {
         await assert.rejects(() => repo.entrarOSolicitar('g1', 'p1'), { message: MSG });
         assert.equal(verbos().at(-1), 'ROLLBACK');
         assert.equal(liberados, 1);
+    });
+});
+
+describe('RankingRepository.actualizar', () => {
+    const admitio = () => pool.llamadas.some(l => /INSERT INTO ranking_participantes/.test(l.sql));
+
+    test('cambiar solo el nombre no admite pendientes', async () => {
+        await repo.actualizar('g1', { nombre: 'Liga' });
+        assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'COMMIT']);
+    });
+    test('pasar a privado tampoco', async () => {
+        await repo.actualizar('g1', { esPrivado: true });
+        assert.ok(!admitio());
+    });
+    test('pasar a público admite las solicitudes pendientes y las borra', async () => {
+        await repo.actualizar('g1', { esPrivado: false });
+        assert.ok(admitio());
+        assert.ok(pool.llamadas.some(l => /DELETE FROM ranking_solicitudes/.test(l.sql)));
     });
 });
 

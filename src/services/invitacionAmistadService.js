@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import InvitacionAmistadRepository from '../repositories/invitacionAmistadRepository.js';
 import AmistadRepository from '../repositories/amistadRepository.js';
 import perfilService from './perfilService.js';
-import { mismoPerfil, describirRelacion } from '../helpers/relacionAmistad.js';
+import { mismoPerfil, describirRelacion, RELACION_PROPIA } from '../helpers/relacionAmistad.js';
+import { aPerfilPublico } from '../helpers/perfilPublico.js';
 
 const invitacionRepository = new InvitacionAmistadRepository();
 // Usa el repositorio y no amistadService porque amistadService ya importa este servicio (evita un ciclo de imports)
@@ -14,13 +15,6 @@ const PREFIJO_LINK = 'melodika://invitar/';
 const generarToken = () => randomBytes(BYTES_TOKEN).toString('base64url');
 
 const aInvitacion = (token) => ({ token, url: `${PREFIJO_LINK}${token}` });
-
-const aPerfilPublico = (fila) => ({
-    id: fila.id,
-    nombre: fila.nombre,
-    username: fila.username,
-    avatarUrl: fila.avatar_url,
-});
 
 class InvitacionAmistadService {
 
@@ -60,7 +54,7 @@ class InvitacionAmistadService {
 
         const esPropio = mismoPerfil(perfilId, dueno.id);
         const relacion = esPropio
-            ? { estado: 'propia', amistadId: null }
+            ? { estado: RELACION_PROPIA, amistadId: null }
             : describirRelacion(await amistadRepository.obtenerEntre(perfilId, dueno.id), perfilId);
 
         return { perfil: aPerfilPublico(dueno), relacion, esPropio };

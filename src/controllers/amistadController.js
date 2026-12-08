@@ -4,14 +4,14 @@ import amistadService from "../services/amistadService.js";
 import invitacionAmistadService from "../services/invitacionAmistadService.js";
 import verificarToken from "../middlewares/authMiddleware.js";
 import { catchAsync } from "../helpers/catchAsync.js";
+import { validarIdPerfil } from "../middlewares/validadores/validarDatosPerfil.js";
 import {
-    validarIdPerfil,
     validarOtroIdPerfil,
     validarAmistadId,
     validarDatosSolicitud,
     validarAccionSolicitud,
     validarTokenInvitacion,
-} from "../middlewares/validadores/validarDatosPerfil.js";
+} from "../middlewares/validadores/validarDatosAmistad.js";
 
 const router = Router();
 
@@ -103,6 +103,20 @@ router.get("/:id/solicitudes", verificarToken, validarIdPerfil, catchAsync(async
     });
 }));
 
+router.get("/:id/solicitudes/conteo", verificarToken, validarIdPerfil, catchAsync(async (req, res) => {
+
+    /* #swagger.tags = ['Social']
+       #swagger.summary = 'Cantidad de solicitudes de amistad recibidas sin responder' */
+
+    const datos = await amistadService.contarSolicitudes(req.user.id, req.params.id);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Cantidad de solicitudes obtenida correctamente.",
+        data: datos
+    });
+}));
+
 router.put("/:id/solicitudes/:amistadId", verificarToken, validarIdPerfil, validarAmistadId, validarAccionSolicitud, catchAsync(async (req, res) => {
 
     /* #swagger.tags = ['Social']
@@ -126,11 +140,12 @@ router.delete("/:id/amistades/:amistadId", verificarToken, validarIdPerfil, vali
     /* #swagger.tags = ['Social']
        #swagger.summary = 'Cancelar una solicitud enviada o eliminar una amistad' */
 
-    await amistadService.eliminarAmistad(req.user.id, req.params.id, req.params.amistadId);
+    const datos = await amistadService.eliminarAmistad(req.user.id, req.params.id, req.params.amistadId);
 
     return res.status(status.OK).json({
         success: true,
-        message: "Eliminada correctamente."
+        message: "Eliminada correctamente.",
+        data: datos
     });
 }));
 

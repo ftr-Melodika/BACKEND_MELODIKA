@@ -69,20 +69,16 @@ test('DELETE /api/cuentas/yo/algo distinto de password usa el mapper de eliminar
     assert.equal(r.cuerpo.message, 'Ingresá tu contraseña para confirmar que querés eliminar la cuenta.');
 });
 
-test('GET /api/cuentas/yo (sin mapper de cuentas) usa el comportamiento por defecto', () => {
+test('GET /api/cuentas/yo (sin mapper de cuentas): conserva el status y no muestra el texto interno', () => {
     const r = manejar(err('boom', { status: 401 }), { url: '/api/cuentas/yo', method: 'GET' });
-    assert.equal(r.codigo, 401);
-    assert.equal(r.cuerpo.message, 'boom');
+    assert.deepEqual([r.codigo, r.cuerpo.message], [401, 'Hubo un error inesperado.']);
 });
 
-test('ruta sin mapper: usa error.status y error.message, o 500 y mensaje genérico', () => {
-    let r = manejar(err('Texto del error', { status: 404 }));
-    assert.deepEqual([r.codigo, r.cuerpo.message], [404, 'Texto del error']);
+test('ruta sin mapper: usa error.status (o 500) y siempre un mensaje genérico', () => {
+    let r = manejar(err('select * from cuentas', { status: 404 }));
+    assert.deepEqual([r.codigo, r.cuerpo.message], [404, 'Hubo un error inesperado.']);
     r = manejar(err('otro'));
-    assert.deepEqual([r.codigo, r.cuerpo.message], [500, 'otro']);
-    r = manejar(err(''));
-    assert.equal(r.codigo, 500);
-    assert.equal(r.cuerpo.message, 'Hubo un error inesperado.');
+    assert.deepEqual([r.codigo, r.cuerpo.message], [500, 'Hubo un error inesperado.']);
 });
 
 test('error.mapError tiene prioridad sobre la ruta', () => {
@@ -111,5 +107,5 @@ test('req sin originalUrl no rompe', () => {
     const espia = mock.method(console, 'log', () => {});
     errorHandler(err('x'), {}, res, () => {});
     espia.mock.restore();
-    assert.deepEqual(salida, [500, 'x']);
+    assert.deepEqual(salida, [500, 'Hubo un error inesperado.']);
 });

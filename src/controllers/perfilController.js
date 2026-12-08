@@ -17,6 +17,7 @@ router.post("/:id/racha", verificarToken, validarIdPerfil, catchAsync(async (req
 
     return res.status(status.OK).json({
         success: true,
+        message: "Racha actualizada correctamente.",
         data: resultado
     });
 }));
@@ -105,7 +106,8 @@ router.delete("/:id", verificarToken, validarIdPerfil, catchAsync(async (req, re
 
     return res.status(status.OK).json({
         success: true,
-        message: "Perfil eliminado exitosamente."
+        message: "Perfil eliminado exitosamente.",
+        data: null
     });
 }));
 
@@ -113,6 +115,7 @@ router.put("/:id", verificarToken, validarIdPerfil, validarDatosActualizarPerfil
     
     /* #swagger.tags = ['Perfiles']
        #swagger.summary = 'Actualizar datos de perfil'
+       #swagger.description = 'Un campo ausente, null o vacío no cambia nada. Para borrar la foto, el género o el país: "quitar": ["avatarUrl", "genero", "pais"].'
        #swagger.requestBody = {
            required: true,
            content: { "application/json": { schema: { $ref: "#/components/schemas/ActualizarPerfil" } } }
@@ -120,8 +123,8 @@ router.put("/:id", verificarToken, validarIdPerfil, validarDatosActualizarPerfil
 
     const authId = req.user.id;
     const { id } = req.params;
-    const { nombre, fecha_nacimiento, genero, pais, avatarUrl, esPublico, esZurdo } = req.body;
-    const datosPerfil = { nombre, fecha_nacimiento, genero, pais, avatarUrl, esPublico, esZurdo };
+    const { nombre, fecha_nacimiento, genero, pais, avatarUrl, esPublico, esZurdo, quitar } = req.body;
+    const datosPerfil = { nombre, fecha_nacimiento, genero, pais, avatarUrl, esPublico, esZurdo, quitar };
 
     const perfilActualizado = await perfilService.actualizarPerfil(authId, id, datosPerfil);
 

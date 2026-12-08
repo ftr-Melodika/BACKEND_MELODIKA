@@ -21,6 +21,30 @@ test('esNombreValido: mínimo 3 letras, sin números ni símbolos', () => {
     assert.ok(!validadores.esNombreValido('Ana3'));
 });
 
+test('esNombreValido acepta letras con otras marcas (ü, ç, ã) y rechaza símbolos', () => {
+    for (const nombre of ['Agüero', 'François', 'João', 'Zoë Núñez']) assert.ok(validadores.esNombreValido(nombre), nombre);
+    for (const nombre of ['Ana_', 'Ana.', 'Ⅻ Ⅻ', 'Ana\u0000']) assert.ok(!validadores.esNombreValido(nombre), nombre);
+});
+
+test('esFechaValida: la fecha tiene que existir, desde 1900 y no ser futura', () => {
+    assert.ok(validadores.esFechaValida('2024-02-29'));
+    assert.ok(validadores.esFechaValida('1900-01-01'));
+    assert.ok(validadores.esFechaValida(new Date().toISOString().slice(0, 10)));
+    for (const fecha of ['2024-13-45', '2023-02-29', '2024-04-31', '0000-00-00', '1899-12-31', '2999-01-01']) {
+        assert.ok(!validadores.esFechaValida(fecha), fecha);
+    }
+});
+
+test('esFotoPerfilValida: data URI JPEG o PNG de hasta 200.000 caracteres', () => {
+    const base = 'data:image/jpeg;base64,';
+    assert.ok(validadores.esFotoPerfilValida(`${base}${'A'.repeat(200_000 - base.length)}`));
+    assert.ok(!validadores.esFotoPerfilValida(`${base}${'A'.repeat(200_001 - base.length)}`));
+    assert.ok(validadores.esFotoPerfilValida('data:image/png;base64,AAA='));
+    for (const foto of ['data:image/webp;base64,AAAA', 'https://x.test/a.jpg', 'data:image/jpeg;base64,', null, 5]) {
+        assert.ok(!validadores.esFotoPerfilValida(foto), String(foto));
+    }
+});
+
 test('esTelefonoValido: 10 a 15 números, + opcional', () => {
     assert.ok(validadores.esTelefonoValido('1122334455'));
     assert.ok(validadores.esTelefonoValido('+5491122334455'));

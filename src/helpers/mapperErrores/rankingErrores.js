@@ -1,64 +1,22 @@
 import status from "http-status-codes";
-import validadores from "../validadores.js";
-import { traducirErrorDB, traducirErrorAccesoPerfil, traducirErrorMembresiaGrupo } from "./erroresComunes.js";
+import { crearMapperModulo, traducirErrorMembresiaGrupo, ERROR_AL_PROCESAR } from "./erroresComunes.js";
+import { MENSAJES_ERROR_DB } from "../manejoErrores/mensajesErrorDB.js";
 
-export function mapRankingError(error) {
-    // 23503: el perfil o el grupo indicado ya no existe
-    if (validadores.obtenerCodigoDb(error) === "23503") {
-        return { codigoEstado: status.BAD_REQUEST, mensajeUsuario: "No se pudo completar la operación: el perfil o el grupo indicado no existe." };
-    }
+const caso = (codigoEstado, mensajeUsuario) => ({ codigoEstado, mensajeUsuario });
 
-    const errorBD = traducirErrorDB(error);
-    if (errorBD) return errorBD;
-
-    const errorAcceso = traducirErrorAccesoPerfil(error.message);
-    if (errorAcceso) return errorAcceso;
-
-    const errorMembresia = traducirErrorMembresiaGrupo(error.message);
-    if (errorMembresia) return errorMembresia;
-
-    let codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
-    let mensajeUsuario;
-
-    switch (error.message) {
-        case "No se pudo procesar la operación del ranking.":
-            mensajeUsuario = "Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde.";
-            codigoEstado = status.INTERNAL_SERVER_ERROR;
-            break;
-        case "El grupo ya tiene un ranking":
-            mensajeUsuario = "Este grupo ya tiene un ranking. Aceptá la invitación para entrar.";
-            codigoEstado = status.CONFLICT;
-            break;
-        case "El grupo todavía no tiene un ranking":
-            mensajeUsuario = "Este grupo todavía no tiene un ranking. Invitá al grupo para crearlo.";
-            codigoEstado = status.NOT_FOUND;
-            break;
-        case "Solo quien creó el ranking puede hacer esto":
-            mensajeUsuario = "Solo quien creó el ranking puede hacer esto.";
-            codigoEstado = status.FORBIDDEN;
-            break;
-        case "Los cambios del ranking no son válidos":
-            mensajeUsuario = "Indicá qué querés cambiar: nombre (texto) o esPrivado (verdadero o falso).";
-            codigoEstado = status.BAD_REQUEST;
-            break;
-        case "Solicitud no encontrada":
-            mensajeUsuario = "Esa solicitud ya no está pendiente.";
-            codigoEstado = status.NOT_FOUND;
-            break;
-        case "Participante no encontrado":
-            mensajeUsuario = "Esa persona no está en el ranking.";
-            codigoEstado = status.NOT_FOUND;
-            break;
-        case "No podés sacarte a vos mismo del ranking":
-            mensajeUsuario = "No podés sacarte a vos mismo. Para irte, usá \"Salir del ranking\".";
-            codigoEstado = status.BAD_REQUEST;
-            break;
-        default:
-            mensajeUsuario = codigoEstado >= 500
-                ? "Hubo un error interno en el servidor"
-                : "No se pudo completar la operación con el ranking.";
-            break;
-    }
-
-    return { codigoEstado, mensajeUsuario };
-}
+export const mapRankingError = crearMapperModulo({
+    mensajeFilaInexistente: "No se pudo completar la operación: el perfil o el grupo indicado no existe.",
+    mensajeGenerico: "No se pudo completar la operación con el ranking.",
+    traductores: [traducirErrorMembresiaGrupo],
+    casos: {
+        [MENSAJES_ERROR_DB.GESTIONAR_RANKING_GRUPO]: ERROR_AL_PROCESAR,
+        "El grupo ya tiene un ranking": caso(status.CONFLICT, "Este grupo ya tiene un ranking. Aceptá la invitación para entrar."),
+        "El grupo todavía no tiene un ranking": caso(status.NOT_FOUND, "Este grupo todavía no tiene un ranking. Invitá al grupo para crearlo."),
+        "Solo los admins pueden invitar al ranking": caso(status.FORBIDDEN, "En este grupo solo los admins pueden invitar al ranking."),
+        "Solo quien creó el ranking puede hacer esto": caso(status.FORBIDDEN, "Solo quien creó el ranking puede hacer esto."),
+        "Los cambios del ranking no son válidos": caso(status.BAD_REQUEST, "Indicá qué querés cambiar: nombre (texto) o esPrivado (verdadero o falso)."),
+        "Solicitud no encontrada": caso(status.NOT_FOUND, "Esa solicitud ya no está pendiente."),
+        "Participante no encontrado": caso(status.NOT_FOUND, "Esa persona no está en el ranking."),
+        "No podés sacarte a vos mismo del ranking": caso(status.BAD_REQUEST, "No podés sacarte a vos mismo. Para irte, usá \"Salir del ranking\"."),
+    },
+});

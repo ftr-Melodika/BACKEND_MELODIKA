@@ -25,12 +25,13 @@ beforeEach(() => {
     grupo = { creador_id: 'CREADOR' };
     grupoRepoFalso.filtrarExpulsados = async () => [];
     perfilServiceFalso.validarAccesoPerfil = async () => ({});
-    grupoServiceFalso.exigirMembresia = async () => grupo;
+    grupoServiceFalso.exigirMembresia = async (g, p) => ({ ...grupo, mi_rol: roles[p] });
     grupoServiceFalso.exigirQueSeanAmigos = async () => {};
-    grupoServiceFalso.obtenerGrupo = async () => 'detalle';
+    grupoServiceFalso.armarDetalle = async () => 'detalle';
     repoFalso.obtenerMiembro = async (g, p) => (roles[p] ? { rol: roles[p] } : null);
+    const resultados = { quitarAdmin: true, expulsar: true, agregarMiembros: { lleno: false } };
     for (const accion of ['hacerAdmin', 'quitarAdmin', 'expulsar', 'agregarMiembros', 'editar', 'cambiarPermisos']) {
-        repoFalso[accion] = async (...a) => { escrituras.push([accion, ...a]); };
+        repoFalso[accion] = async (...a) => { escrituras.push([accion, ...a]); return resultados[accion]; };
     }
 });
 
@@ -55,8 +56,8 @@ test('un admin nombra, quita, saca, agrega y edita', async () => {
     await servicio.agregarMiembros('a', 'ADMIN', 'G', ['X']);
     await servicio.editarGrupo('a', 'ADMIN', 'G', { nombre: 'N' });
     assert.deepEqual(escrituras, [
-        ['hacerAdmin', 'G', 'MIEMBRO'], ['quitarAdmin', 'G', 'ADMIN'], ['expulsar', 'G', 'MIEMBRO'],
-        ['agregarMiembros', 'G', ['X']], ['editar', 'G', { nombre: 'N' }],
+        ['hacerAdmin', 'G', 'MIEMBRO'], ['quitarAdmin', 'G', 'CREADOR', 'ADMIN'], ['expulsar', 'G', 'ADMIN', 'MIEMBRO'],
+        ['agregarMiembros', 'G', ['X'], 50], ['editar', 'G', { nombre: 'N' }],
     ]);
 });
 
@@ -69,7 +70,7 @@ test('a quien creó el grupo no se lo puede sacar ni quitar el admin', async () 
 test('si quien creó el grupo salió y volvió como miembro, ya se lo puede sacar', async () => {
     roles.CREADOR = 'miembro';
     await servicio.sacarMiembro('a', 'ADMIN', 'G', 'CREADOR');
-    assert.deepEqual(escrituras, [['expulsar', 'G', 'CREADOR']]);
+    assert.deepEqual(escrituras, [['expulsar', 'G', 'ADMIN', 'CREADOR']]);
 });
 
 test('no se puede actuar sobre uno mismo ni sobre alguien que no está', async () => {
@@ -82,7 +83,7 @@ test('si el grupo lo permite, un miembro común edita y agrega', async () => {
     grupo.todos_agregan = true;
     await servicio.editarGrupo('a', 'MIEMBRO', 'G', { nombre: 'N' });
     await servicio.agregarMiembros('a', 'MIEMBRO', 'G', ['X']);
-    assert.deepEqual(escrituras, [['editar', 'G', { nombre: 'N' }], ['agregarMiembros', 'G', ['X']]]);
+    assert.deepEqual(escrituras, [['editar', 'G', { nombre: 'N' }], ['agregarMiembros', 'G', ['X'], 50]]);
 });
 
 test('un miembro común no puede traer de vuelta a quien sacaron', async () => {
@@ -96,6 +97,30 @@ test('permisos: solo un admin los cambia, aunque el grupo deje editar a todos', 
     await rechaza(servicio.cambiarPermisos('a', 'MIEMBRO', 'G', { todosAgregan: true }), 'Solo un admin del grupo puede hacer esto');
     await servicio.cambiarPermisos('a', 'ADMIN', 'G', { soloAdminsEnvian: true });
     assert.deepEqual(escrituras, [['cambiarPermisos', 'G', { soloAdminsEnvian: true }]]);
+});
+
+test('agregar: si se pasa del tope, el grupo está lleno (409)', async () => {
+    repoFalso.agregarMiembros = async () => ({ lleno: true });
+    await assert.rejects(servicio.agregarMiembros('a', 'ADMIN', 'G', ['X']), { message: 'El grupo está lleno', status: 409 });
+});
+
+test('sacar y quitar admin: si dejó de ser admin mientras tanto, 403', async () => {
+    repoFalso.expulsar = async () => false;
+    repoFalso.quitarAdmin = async () => false;
+    const esperado = { message: 'Solo un admin del grupo puede hacer esto', status: 403 };
+    await assert.rejects(servicio.sacarMiembro('a', 'ADMIN', 'G', 'MIEMBRO'), esperado);
+    await assert.rejects(servicio.quitarAdmin('a', 'CREADOR', 'G', 'ADMIN'), esperado);
+});
+
+test('el rol de quien pide sale del grupo ya consultado, sin otra consulta', async () => {
+    repoFalso.obtenerMiembro = async () => { throw new Error('no debe consultarse'); };
+    await servicio.editarGrupo('a', 'ADMIN', 'G', { nombre: 'N' });
+    await servicio.cambiarPermisos('a', 'ADMIN', 'G', { todosEditan: true });
+});
+
+test('sin permiso abierto a todos no se mira ninguna columna del grupo', async () => {
+    grupo.null = true;
+    await rechaza(servicio.hacerAdmin('a', 'MIEMBRO', 'G', 'ADMIN'), 'Solo un admin del grupo puede hacer esto');
 });
 
 test('agregar: solo amigos', async () => {

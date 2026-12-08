@@ -18,9 +18,15 @@ export class CacheTemporal {
         return entrada.valor;
     }
 
+    // Volver a guardar una clave la pone al final: pasa a ser la más nueva
     guardar(clave, valor) {
+        this.entradas.delete(clave);
         if (this.entradas.size >= this.maximo) this._liberarEspacio();
         this.entradas.set(clave, { valor, vence: Date.now() + this.duracionMs });
+    }
+
+    borrar(clave) {
+        this.entradas.delete(clave);
     }
 
     // Primero se tiran las vencidas; si no alcanza, la más vieja (los Map conservan el orden de inserción)

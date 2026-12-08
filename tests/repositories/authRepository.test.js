@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 // Cliente de Supabase falso: nada sale a la red.
 const llamadas = [];
 const respuesta = { data: { x: 1 }, error: { message: 'm', status: 400 } };
+let creados = 0;
 const crearCliente = () => ({
+    numero: ++creados,
     auth: {
+        signUp: async (a) => { llamadas.push(['signUp', a]); return respuesta; },
+        admin: { signOut: async (...a) => { llamadas.push(['adminSignOut', ...a]); return { error: null }; } },
         signInWithPassword: async (a) => { llamadas.push(['signIn', a]); return respuesta; },
         refreshSession: async (a) => { llamadas.push(['refresh', a]); return respuesta; },
         updateUser: async (a) => { llamadas.push(['update', a]); return respuesta; },
@@ -18,7 +22,8 @@ const crearCliente = () => ({
 const url = (p) => new URL(p, import.meta.url).href;
 mock.module(url('../../src/database/supabase.js'), {
     namedExports: {
-        supabase: { auth: { signUp: async (a) => { llamadas.push(['signUp', a]); return respuesta; } } },
+        // El cliente compartido no tiene que usarse para abrir sesiones
+        supabase: { auth: {} },
         crearClienteAuth: crearCliente,
     },
 });
@@ -43,6 +48,19 @@ test('refrescarSesion delega en refreshSession', async () => {
     llamadas.length = 0;
     assert.equal(await repo.refrescarSesion('RT'), respuesta);
     assert.deepEqual(llamadas[0], ['refresh', { refresh_token: 'RT' }]);
+});
+
+test('refrescarSesion usa un cliente nuevo en cada pedido (uno compartido mezcla sesiones)', async () => {
+    const antes = creados;
+    await repo.refrescarSesion('A');
+    await repo.refrescarSesion('B');
+    assert.equal(creados - antes, 2);
+});
+
+test('cerrarOtrasSesiones usa el access token del pedido con scope others', async () => {
+    llamadas.length = 0;
+    await repo.cerrarOtrasSesiones('AT');
+    assert.deepEqual(llamadas, [['adminSignOut', 'AT', 'others']]);
 });
 
 test('registrar delega en signUp con los metadatos', async () => {

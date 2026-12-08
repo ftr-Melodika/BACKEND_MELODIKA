@@ -5,7 +5,12 @@ import Ejercicio from '../entities/Ejercicio.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
 
-// Fila de la base -> entidad (las consultas de cursos y de ejercicios devuelven siempre estas columnas)
+const COLUMNAS_CURSO = 'id, nombre, descripcion, instrumento_id, camino_id, nivel, orden, obligatorio';
+const COLUMNAS_EJERCICIO = `id, curso_id, nombre AS titulo, descripcion, tipo, orden, xp_recompensa,
+    youtube_id, duracion_segundos, cuerda, traste_objetivo, nota_esperada, dot_left, dot_bottom,
+    texto_teoria, texto_destacado, instrucciones, practica`;
+
+// Fila de la base -> entidad
 const aCurso = (row) => new Curso(
     row.id, row.nombre, row.descripcion, row.instrumento_id, row.camino_id, row.nivel, row.orden, row.obligatorio
 );
@@ -26,6 +31,15 @@ export const ACCION_LECCION = Object.freeze({
 
 // Pasos de escritura: reciben el `client` (o el pool) con el que consultar, así se pueden juntar en una transacción.
 
+// Devuelve el XP total del perfil
+async function sumarXP(client, perfilId, xpGanada) {
+    const resXP = await client.query(
+        'UPDATE perfiles SET xp = xp + $1 WHERE id = $2 RETURNING xp',
+        [xpGanada, perfilId]
+    );
+    return resXP.rows[0] ? resXP.rows[0].xp : xpGanada;
+}
+
 // Devuelve el XP total, o null si otro pedido simultáneo ya guardó la lección (no se suma XP dos veces)
 async function insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada) {
     const resProgreso = await client.query(`
@@ -37,11 +51,7 @@ async function insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada)
     // El INSERT no escribió nada, así que no hay nada que revertir
     if (resProgreso.rowCount === 0) return null;
 
-    const resXP = await client.query(
-        'UPDATE perfiles SET xp = xp + $1 WHERE id = $2 RETURNING xp',
-        [xpGanada, perfilId]
-    );
-    return resXP.rows[0] ? resXP.rows[0].xp : xpGanada;
+    return sumarXP(client, perfilId, xpGanada);
 }
 
 async function insertarOmision(client, perfilId, ejercicioId) {
@@ -64,11 +74,7 @@ async function recuperarXPYMarcarNoOmitida(client, perfilId, ejercicioId, xpGana
     // Ninguna fila cambió: no hay nada que revertir
     if (actualizacion.rows.length === 0) return null;
 
-    const resXP = await client.query(
-        'UPDATE perfiles SET xp = xp + $1 WHERE id = $2 RETURNING xp',
-        [xpGanada, perfilId]
-    );
-    return resXP.rows[0] ? resXP.rows[0].xp : xpGanada;
+    return sumarXP(client, perfilId, xpGanada);
 }
 
 // progreso_cursos tiene UNIQUE (perfil_id, curso_id): si dos pedidos cierran el curso a la vez, el segundo no falla
@@ -80,11 +86,41 @@ async function insertarCursoCompletado(client, perfilId, cursoId) {
     `, [perfilId, cursoId]);
 }
 
+// Hace que las escrituras de lecciones de un mismo perfil vayan de a una: sin esto, dos pedidos a la vez
+// con las dos últimas lecciones no verían la del otro y el curso quedaría sin cerrar.
+// Es lo primero que bloquea la transacción, así que no puede haber esperas cruzadas.
+async function bloquearPerfil(client, perfilId) {
+    await client.query('SELECT 1 FROM perfiles WHERE id = $1 FOR NO KEY UPDATE', [perfilId]);
+}
+
+// Cierra el curso si ya no le queda ninguna lección pendiente. Se cuenta después de escribir la lección.
+async function cerrarCursoSiEstaTerminado(client, perfilId, cursoId) {
+    const resultado = await client.query(`
+        SELECT COUNT(*)::int AS pendientes
+        FROM ejercicios e
+        WHERE e.curso_id = $2 AND NOT EXISTS (
+            SELECT 1 FROM progreso_ejercicios p
+            WHERE p.ejercicio_id = e.id AND p.perfil_id = $1 AND p.completado = true
+        )
+    `, [perfilId, cursoId]);
+    const terminado = resultado.rows[0].pendientes === 0;
+    if (terminado) await insertarCursoCompletado(client, perfilId, cursoId);
+    return terminado;
+}
+
+// Escribe la lección según la acción. Devuelve el XP total, null si ya estaba reclamado o undefined si no cambia.
+async function escribirLeccion(client, { perfilId, ejercicioId, accion, xpGanada }) {
+    if (accion === ACCION_LECCION.COMPLETAR) return insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada);
+    if (accion === ACCION_LECCION.RECUPERAR) return recuperarXPYMarcarNoOmitida(client, perfilId, ejercicioId, xpGanada);
+    if (accion === ACCION_LECCION.OMITIR) await insertarOmision(client, perfilId, ejercicioId);
+    return undefined;
+}
+
 class CursoRepository {
 
     async obtenerCursos() {
         try {
-            const query = `SELECT id, nombre, descripcion, instrumento_id, camino_id, nivel, orden, obligatorio FROM cursos ORDER BY orden ASC, nombre ASC`;
+            const query = `SELECT ${COLUMNAS_CURSO} FROM cursos ORDER BY orden ASC, nombre ASC`;
             const resultado = await pool.query(query);
             return resultado.rows.map(row => aCurso(row));
         } catch (error) {
@@ -92,33 +128,9 @@ class CursoRepository {
         }
     }
 
-    async obtenerCursoPorId(cursoId) {
-        try {
-            const query = `SELECT id, nombre, descripcion, instrumento_id, camino_id, nivel, orden, obligatorio FROM cursos WHERE id = $1`;
-            const resultado = await pool.query(query, [cursoId]);
-            
-            if (resultado.rows.length === 0) {
-                return null;
-            }
-
-            const row = resultado.rows[0];
-            return aCurso(row);
-        } catch (error) {
-            manejarErrorDB(error, MENSAJES_ERROR_DB.OBTENER_CURSO_POR_ID);
-        }
-    }
-
     async obtenerEjerciciosDeCurso(cursoId) {
         try {
-            const query = `
-                SELECT id, curso_id, nombre AS titulo, descripcion, tipo, orden, xp_recompensa,
-                       youtube_id, duracion_segundos,
-                       cuerda, traste_objetivo, nota_esperada, dot_left, dot_bottom,
-                       texto_teoria, texto_destacado, instrucciones, practica
-                FROM ejercicios
-                WHERE curso_id = $1
-                ORDER BY orden ASC
-            `;
+            const query = `SELECT ${COLUMNAS_EJERCICIO} FROM ejercicios WHERE curso_id = $1 ORDER BY orden ASC`;
             const resultado = await pool.query(query, [cursoId]);
             return resultado.rows.map(row => aEjercicio(row));
         } catch (error) {
@@ -126,23 +138,11 @@ class CursoRepository {
         }
     }
 
+    // Lo justo para contar el progreso (sin textos ni práctica): { id, cursoId, titulo }, en orden dentro de cada curso
     async obtenerTodosLosEjerciciosConCurso() {
         try {
-            const query = `
-                SELECT e.id, e.curso_id, c.nombre AS curso_nombre, e.nombre AS titulo, e.descripcion, e.tipo, e.orden,
-                       e.xp_recompensa, e.youtube_id, e.duracion_segundos,
-                       e.cuerda, e.traste_objetivo, e.nota_esperada, e.dot_left, e.dot_bottom,
-                       e.texto_teoria, e.texto_destacado, e.instrucciones, e.practica
-                FROM ejercicios e
-                JOIN cursos c ON c.id = e.curso_id
-                ORDER BY c.orden ASC, c.nombre ASC, e.orden ASC
-            `;
-            const resultado = await pool.query(query);
-            return resultado.rows.map(row => {
-                const ejercicio = aEjercicio(row);
-                ejercicio.cursoNombre = row.curso_nombre;
-                return ejercicio;
-            });
+            const resultado = await pool.query('SELECT id, curso_id, nombre AS titulo FROM ejercicios ORDER BY orden ASC');
+            return resultado.rows.map(row => ({ id: row.id, cursoId: row.curso_id, titulo: row.titulo }));
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.OBTENER_TODOS_EJERCICIOS);
         }
@@ -151,8 +151,8 @@ class CursoRepository {
     async obtenerProgresoCursos(perfilId) {
         try {
             const query = `
-                SELECT curso_id 
-                FROM progreso_cursos 
+                SELECT curso_id
+                FROM progreso_cursos
                 WHERE perfil_id = $1 AND completado = true
             `;
             const resultado = await pool.query(query, [perfilId]);
@@ -190,69 +190,23 @@ class CursoRepository {
         }
     }
 
-    async registrarProgresoYSumarXP(perfilId, ejercicioId, xpGanada) {
-        try {
-            return await enTransaccion((client) => insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada));
-        } catch (error) {
-            manejarErrorDB(error, MENSAJES_ERROR_DB.REGISTRAR_PROGRESO_XP);
-        }
-    }
-
-    // La lección salteada cuenta como completada para desbloquear la siguiente, pero no suma XP
-    async registrarOmision(perfilId, ejercicioId) {
-        try {
-            await insertarOmision(pool, perfilId, ejercicioId);
-        } catch (error) {
-            manejarErrorDB(error, MENSAJES_ERROR_DB.REGISTRAR_LECCION_OMITIDA);
-        }
-    }
-
-    // Da el XP de una lección salteada que ahora sí tocó. Devuelve null si ya no estaba omitida,
-    // así dos pedidos simultáneos no pueden cobrar el XP dos veces.
-    async recuperarXPDeOmision(perfilId, ejercicioId, xpGanada) {
-        try {
-            return await enTransaccion((client) => recuperarXPYMarcarNoOmitida(client, perfilId, ejercicioId, xpGanada));
-        } catch (error) {
-            manejarErrorDB(error, MENSAJES_ERROR_DB.RECUPERAR_XP_OMITIDA);
-        }
-    }
-
-    // Guarda el progreso de una lección y, si corresponde, cierra el curso, todo en UNA transacción:
-    // si algo falla no queda la lección registrada sin el curso cerrado.
+    // Guarda el progreso de una lección y, si con ella se terminó el curso, lo cierra, todo en UNA
+    // transacción: si algo falla no queda la lección registrada sin el curso cerrado.
     // accion: ACCION_LECCION.COMPLETAR | RECUPERAR | OMITIR | NINGUNA (no escribe la lección).
-    // Devuelve { xpTotal }: null si el XP ya estaba reclamado (no se cierra el curso), undefined si no cambió el XP.
-    async registrarProgresoLeccion({ perfilId, cursoId, ejercicioId, accion, xpGanada = 0, cerrarCurso = false }) {
+    // Devuelve { xpTotal, cursoCompletado }. xpTotal es null si el XP ya estaba reclamado (no se cierra
+    // el curso) y undefined si no cambió el XP.
+    async registrarProgresoLeccion({ perfilId, cursoId, ejercicioId, accion, xpGanada = 0 }) {
         try {
             return await enTransaccion(async (client) => {
-                let xpTotal;
-                if (accion === ACCION_LECCION.COMPLETAR) {
-                    xpTotal = await insertarProgresoYSumarXP(client, perfilId, ejercicioId, xpGanada);
-                } else if (accion === ACCION_LECCION.RECUPERAR) {
-                    xpTotal = await recuperarXPYMarcarNoOmitida(client, perfilId, ejercicioId, xpGanada);
-                } else if (accion === ACCION_LECCION.OMITIR) {
-                    await insertarOmision(client, perfilId, ejercicioId);
-                }
-                if (xpTotal === null) return { xpTotal };
+                await bloquearPerfil(client, perfilId);
+                const xpTotal = await escribirLeccion(client, { perfilId, ejercicioId, accion, xpGanada });
+                if (xpTotal === null) return { xpTotal, cursoCompletado: false };
 
-                if (cerrarCurso) await insertarCursoCompletado(client, perfilId, cursoId);
-                return { xpTotal };
+                const cursoCompletado = await cerrarCursoSiEstaTerminado(client, perfilId, cursoId);
+                return { xpTotal, cursoCompletado };
             });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.REGISTRAR_PROGRESO_XP);
-        }
-    }
-
-    async verificarCursoCompletado(perfilId, cursoId) {
-        try {
-            const query = `
-                SELECT 1 FROM progreso_cursos
-                WHERE perfil_id = $1 AND curso_id = $2 AND completado = true
-                LIMIT 1
-            `;
-            const resultado = await pool.query(query, [perfilId, cursoId]);
-            return resultado.rows.length > 0;
-        } catch (error) {
-            manejarErrorDB(error, MENSAJES_ERROR_DB.VERIFICAR_CURSO_COMPLETADO);
         }
     }
 

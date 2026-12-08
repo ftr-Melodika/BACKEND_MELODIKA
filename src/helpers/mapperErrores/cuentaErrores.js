@@ -1,25 +1,35 @@
 import status from "http-status-codes";
-import validadores from "../validadores.js";
 import { traducirErrorDB } from "./erroresComunes.js";
 
 // Lo lee la app para ofrecer "reenviar correo": no cambiarlo
 const CODIGO_EMAIL_NO_CONFIRMADO = "EMAIL_NO_CONFIRMADO";
 
+// Lo lanza cuentaService cuando no pudo hablar con Supabase
+const MENSAJE_SIN_CONEXION_CUENTAS = "Sin conexión con el servicio de cuentas";
+const MENSAJE_REINTENTAR_CONEXION = "No pudimos conectarnos. Probá de nuevo en un rato.";
+const MENSAJE_DEMASIADOS_INTENTOS = "Demasiados intentos. Por favor, esperá unos minutos.";
+const MENSAJE_EMAIL_REGISTRADO = "El correo electrónico ya está registrado.";
+
+// Mismo aviso en todos los módulos de cuentas cuando no se pudo llegar a Supabase
+const SIN_CONEXION = { codigoEstado: status.SERVICE_UNAVAILABLE, mensajeUsuario: MENSAJE_REINTENTAR_CONEXION };
+
+// Fallos pasajeros al confirmar o cambiar la contraseña (cambiarla y eliminar la cuenta).
+// Devuelve { codigoEstado, mensajeUsuario } o null.
+function traducirFalloDePassword(error) {
+    if (error.message === MENSAJE_SIN_CONEXION_CUENTAS) return SIN_CONEXION;
+    if (error.message === "Demasiados intentos con la contraseña") {
+        return { codigoEstado: status.TOO_MANY_REQUESTS, mensajeUsuario: MENSAJE_DEMASIADOS_INTENTOS };
+    }
+    return null;
+}
+
 export function mapLoginError(error) {
+    if (error.message === MENSAJE_SIN_CONEXION_CUENTAS) return SIN_CONEXION;
+
     let codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
     let mensajeUsuario;
     let codigo;
-    const codigoDb = validadores.obtenerCodigoDb(error);
-    
-    if (codigoDb) {
-        if (codigoDb === "23505") {
-            return { codigoEstado: status.CONFLICT, mensajeUsuario: "El correo electrónico ya está registrado en la base de datos." };
-        }
-        if (["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT"].includes(codigoDb)) {
-            return { codigoEstado: status.SERVICE_UNAVAILABLE, mensajeUsuario: "No se pudo conectar con la base de datos. Intentá más tarde." };
-        }
-    }
-    
+
     if (codigoEstado === 400 || codigoEstado === 401 || codigoEstado == 422 || codigoEstado == 403) {
         switch (error.message) {
             case "Invalid login credentials":
@@ -43,7 +53,7 @@ export function mapLoginError(error) {
         }
     } else if (error.status === 429 || error.message?.includes("rate limit")) {
         codigoEstado = status.TOO_MANY_REQUESTS;
-        mensajeUsuario = "Demasiados intentos. Por favor, esperá unos minutos.";
+        mensajeUsuario = MENSAJE_DEMASIADOS_INTENTOS;
     } else if (codigoEstado >= 500) {
         mensajeUsuario = "Hubo un error interno en el servidor.";
     } else {
@@ -54,7 +64,7 @@ export function mapLoginError(error) {
 }
 
 export function mapEliminarCuentaError(error) {
-    const traducido = traducirErrorDB(error);
+    const traducido = traducirErrorDB(error) ?? traducirFalloDePassword(error);
     if (traducido) return traducido;
 
     switch (error.message) {
@@ -68,7 +78,7 @@ export function mapEliminarCuentaError(error) {
 }
 
 export function mapCambiarPasswordError(error) {
-    const traducido = traducirErrorDB(error);
+    const traducido = traducirErrorDB(error) ?? traducirFalloDePassword(error);
     if (traducido) return traducido;
 
     switch (error.message) {
@@ -93,38 +103,39 @@ export function mapRecuperarPasswordError(error) {
     };
 }
 
-export function mapRestablecerPasswordError(error) {
+// Restablecer la contraseña y confirmar el correo canjean el código de un mail y fallan igual:
+// solo cambian los textos.
+const crearMapperDeCodigoCorreo = ({ errorDeEnlace, mensajeDeEnlace, mensajeGenerico }) => (error) => {
     const codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
 
-    if (error.message === "Enlace de recuperación inválido") {
-        return { codigoEstado, mensajeUsuario: "El enlace venció o ya se usó. Pedí uno nuevo desde la app." };
+    if (error.message === errorDeEnlace) {
+        return { codigoEstado, mensajeUsuario: mensajeDeEnlace };
     }
-    if (error.message === "Sin conexión con el servicio de cuentas") {
-        return { codigoEstado, mensajeUsuario: "No pudimos conectarnos. Probá de nuevo en un rato." };
+    if (error.message === MENSAJE_SIN_CONEXION_CUENTAS) {
+        return { codigoEstado, mensajeUsuario: MENSAJE_REINTENTAR_CONEXION };
     }
     if (codigoEstado === status.TOO_MANY_REQUESTS) {
-        return { codigoEstado, mensajeUsuario: "Demasiados intentos. Por favor, esperá unos minutos." };
+        return { codigoEstado, mensajeUsuario: MENSAJE_DEMASIADOS_INTENTOS };
     }
+    return { codigoEstado, mensajeUsuario: mensajeGenerico };
+};
+
+export const mapRestablecerPasswordError = crearMapperDeCodigoCorreo({
+    errorDeEnlace: "Enlace de recuperación inválido",
+    mensajeDeEnlace: "El enlace venció o ya se usó. Pedí uno nuevo desde la app.",
     // El código del correo puede haber quedado usado, así que hace falta uno nuevo
-    return { codigoEstado, mensajeUsuario: "No pudimos cambiar la contraseña. Pedí un enlace nuevo desde la app." };
-}
+    mensajeGenerico: "No pudimos cambiar la contraseña. Pedí un enlace nuevo desde la app.",
+});
 
-export function mapConfirmarEmailError(error) {
-    const codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
-
-    if (error.message === "Enlace de confirmación inválido") {
-        return { codigoEstado, mensajeUsuario: "El enlace venció o ya se usó. Si ya confirmaste, iniciá sesión; si no, pedí otro correo desde la app." };
-    }
-    if (error.message === "Sin conexión con el servicio de cuentas") {
-        return { codigoEstado, mensajeUsuario: "No pudimos conectarnos. Probá de nuevo en un rato." };
-    }
-    if (codigoEstado === status.TOO_MANY_REQUESTS) {
-        return { codigoEstado, mensajeUsuario: "Demasiados intentos. Por favor, esperá unos minutos." };
-    }
-    return { codigoEstado, mensajeUsuario: "No pudimos confirmar tu correo. Probá de nuevo en un rato." };
-}
+export const mapConfirmarEmailError = crearMapperDeCodigoCorreo({
+    errorDeEnlace: "Enlace de confirmación inválido",
+    mensajeDeEnlace: "El enlace venció o ya se usó. Si ya confirmaste, iniciá sesión; si no, pedí otro correo desde la app.",
+    mensajeGenerico: "No pudimos confirmar tu correo. Probá de nuevo en un rato.",
+});
 
 export function mapRegisterError(error) {
+    if (error.message === MENSAJE_SIN_CONEXION_CUENTAS) return SIN_CONEXION;
+
     let codigoEstado = error.status || status.BAD_REQUEST;
     let mensajeUsuario;
 
@@ -135,11 +146,18 @@ export function mapRegisterError(error) {
         };
     }
     
-    if (codigoEstado === 400) {
+    // Supabase responde 400 o 422 según la versión; `code` es su identificador del problema
+    if (codigoEstado === 400 || codigoEstado === 422) {
+        if (error.code === "user_already_exists") {
+            return { codigoEstado, mensajeUsuario: MENSAJE_EMAIL_REGISTRADO };
+        }
+        if (error.code === "weak_password") {
+            return { codigoEstado, mensajeUsuario: "La contraseña es demasiado fácil de adivinar. Elegí otra." };
+        }
         switch (error.message) {
             case "User already registered":
             case "User already exists":
-                mensajeUsuario = "El correo electrónico ya está registrado.";
+                mensajeUsuario = MENSAJE_EMAIL_REGISTRADO;
                 break;
             case "Invalid email":
                 mensajeUsuario = "El correo electrónico no tiene un formato válido.";
@@ -168,6 +186,9 @@ export function mapRefrescarError(error) {
     if (error.message === MENSAJE_SESION_INVALIDA) {
         return { codigoEstado: status.UNAUTHORIZED, mensajeUsuario: MENSAJE_SESION_INVALIDA };
     }
-    // Otros errores: se mantiene lo que se devolvía antes de tener mapper (status y mensaje del error)
-    return { codigoEstado, mensajeUsuario: error.message || "No se pudo renovar la sesión." };
+    if (error.message === MENSAJE_SIN_CONEXION_CUENTAS) {
+        return { codigoEstado, mensajeUsuario: MENSAJE_REINTENTAR_CONEXION };
+    }
+    // Otros errores: no se muestra el texto interno
+    return { codigoEstado, mensajeUsuario: "No se pudo renovar la sesión." };
 }

@@ -143,7 +143,7 @@ const CANCIONES_BASE = [
   },
   // Canciones de los cursos 9 a 11
   {
-    id: 'el-fantasma', titulo: 'El fantasma', artista: 'Árbol', bpm: 139, capo: 0,
+    id: 'el-fantasma', titulo: 'El fantasma', artista: 'Árbol', bpm: 139, capo: 0, // A CONFIRMAR con la grabación
     progresion: conRasgueo('D-------', ['G', 'D', 'Em', 'C']),
     consejo: 'Sol, Re, Mim y Do, siempre en ese orden: un solo golpe hacia abajo al empezar cada compás. Usá los últimos tiempos para preparar el cambio.',
   },
@@ -153,7 +153,7 @@ const CANCIONES_BASE = [
     consejo: 'Cuatro golpes hacia abajo por compás, uno por tiempo. El Fa va como Fa7M, sin cejilla: al pasar desde el Do, el dedo 1 no se mueve.',
   },
   {
-    id: 'cuando-no-estas', titulo: 'Cuando no estás', artista: 'Andrés Calamaro', bpm: 104, capo: 0,
+    id: 'cuando-no-estas', titulo: 'Cuando no estás', artista: 'Andrés Calamaro', bpm: 104, capo: 0, // A CONFIRMAR con la grabación
     progresion: conRasgueo('D-------', ['C', 'Am', 'C', 'Am', 'Dm', 'G', 'C', 'E7', 'Am', 'Fmaj7', 'C', 'E7', 'Fmaj7', 'G']),
     consejo: 'Un solo golpe hacia abajo por compás. El Mi7 es el Mi sin el dedo 3, y el Fa va como Fa7M, sin cejilla.',
   },

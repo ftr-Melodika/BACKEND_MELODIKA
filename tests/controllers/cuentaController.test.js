@@ -5,7 +5,7 @@ import * as h from '../_ayudas/appControlador.js';
 const servicio = h.servicioFalso(['login', 'refrescarSesion', 'cerrarSesion', 'registrar', 'eliminarCuenta', 'cambiarPassword', 'solicitarRecuperacionPassword', 'restablecerPassword']);
 servicio.tieneContraseña = mock.fn(() => true);
 h.mockearModulo(mock, 'services/cuentaService.js', { defaultExport: h.claseFalsa(servicio) });
-h.mockearSupabase(mock);
+const supabaseFalso = h.mockearSupabase(mock);
 const router = (await import(h.rutaSrc('controllers/cuentaController.js'))).default;
 let app;
 before(async () => { app = await h.levantarApp('/api/cuentas', router); });
@@ -14,18 +14,6 @@ after(() => app.cerrar());
 const llamada = (metodo) => servicio[metodo].mock.calls.at(-1).arguments;
 const fallar = (metodo, error) => servicio[metodo].mock.mockImplementationOnce(async () => { throw error; });
 const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', apellido: 'Pérez', telefono: '1122334455' };
-
-test('GET /: ruta protegida de prueba devuelve id y email del token', async () => {
-    const r = await app.pedir('GET', '/api/cuentas/');
-    assert.equal(r.status, 200);
-    assert.deepEqual(r.json.data, { user: { id: h.USUARIO.id, email: h.USUARIO.email } });
-});
-
-test('GET /: sin token -> 401', async () => {
-    const r = await app.pedir('GET', '/api/cuentas/', { token: null });
-    assert.equal(r.status, 401);
-    assert.equal(r.json.success, false);
-});
 
 test('GET /yo: devuelve la cuenta pública con proveedor y tienePassword', async () => {
     const r = await app.pedir('GET', '/api/cuentas/yo');
@@ -47,6 +35,14 @@ test('DELETE /yo: pasa el usuario y la contraseña al service', async () => {
     const [user, password] = llamada('eliminarCuenta');
     assert.equal(user.id, h.USUARIO.id);
     assert.equal(password, 'Abcde!');
+});
+
+test('DELETE /yo: olvida el token verificado (el próximo pedido vuelve a preguntar)', async () => {
+    await app.pedir('GET', '/api/cuentas/yo');
+    await app.pedir('DELETE', '/api/cuentas/yo');
+    const antes = supabaseFalso.consultas.length;
+    await app.pedir('GET', '/api/cuentas/yo');
+    assert.equal(supabaseFalso.consultas.length, antes + 1);
 });
 
 test('DELETE /yo sin body: la contraseña llega undefined (cuentas de Google)', async () => {
@@ -77,8 +73,8 @@ test('PUT /yo/password: válido -> 200 y el service recibe usuario, actual y nue
     const r = await app.pedir('PUT', '/api/cuentas/yo/password', { body: { passwordActual: 'Vieja1!', passwordNueva: 'Nueva1!' } });
     assert.equal(r.status, 200);
     assert.equal(r.json.message, 'Contraseña actualizada correctamente.');
-    const [user, actual, nueva] = llamada('cambiarPassword');
-    assert.deepEqual([user.id, actual, nueva], [h.USUARIO.id, 'Vieja1!', 'Nueva1!']);
+    const [user, actual, nueva, token] = llamada('cambiarPassword');
+    assert.deepEqual([user.id, actual, nueva, token], [h.USUARIO.id, 'Vieja1!', 'Nueva1!', h.TOKEN_OK]);
 });
 
 test('PUT /yo/password: validador corta con 400 sin llamar al service', async () => {
@@ -150,20 +146,27 @@ test('POST /refresh: falta refreshToken -> 400', async () => {
     assert.equal(r.json.message, 'refreshToken requerido');
 });
 
-test('POST /refresh: error del service no tiene mapper: responde con su status y mensaje tal cual', async () => {
-    fallar('refrescarSesion', Object.assign(new Error('Invalid Refresh Token'), { status: 401 }));
+test('POST /refresh: un error inesperado no muestra su texto interno', async () => {
+    fallar('refrescarSesion', new Error('detalle interno'));
     const r = await app.pedir('POST', '/api/cuentas/refresh', { token: null, body: { refreshToken: 'abc' } });
-    assert.equal(r.status, 401);
-    assert.equal(r.json.message, 'Invalid Refresh Token');
+    assert.equal(r.status, 500);
+    assert.equal(r.json.message, 'No se pudo renovar la sesión.');
 });
 
-test('POST /registrar: válido -> 201 con usuario y cuenta; el service recibe el body', async () => {
-    servicio.registrar.mock.mockImplementationOnce(async () => ({ user: { id: 'u1', email: 'ana@correo.com', secreto: 'no' }, cuenta: { id: 5, nombre: 'Ana' } }));
+test('POST /refresh: sin conexión con Supabase -> 503', async () => {
+    fallar('refrescarSesion', Object.assign(new Error('Sin conexión con el servicio de cuentas'), { status: 503 }));
+    const r = await app.pedir('POST', '/api/cuentas/refresh', { token: null, body: { refreshToken: 'abc' } });
+    assert.equal(r.status, 503);
+    assert.equal(r.json.message, 'No pudimos conectarnos. Probá de nuevo en un rato.');
+});
+
+test('POST /registrar: válido -> 201 con el usuario; el service recibe el body', async () => {
+    servicio.registrar.mock.mockImplementationOnce(async () => ({ user: { id: 'u1', email: 'ana@correo.com', secreto: 'no' } }));
     const r = await app.pedir('POST', '/api/cuentas/registrar', { token: null, body: registroOk });
     assert.equal(r.status, 201);
     assert.deepEqual(r.json, {
         success: true, message: '¡Usuario registrado con éxito!',
-        data: { usuario: { id: 'u1', email: 'ana@correo.com' }, cuenta: { id: 5, nombre: 'Ana' } },
+        data: { usuario: { id: 'u1', email: 'ana@correo.com' } },
     });
     assert.deepEqual(llamada('registrar')[0], registroOk);
 });

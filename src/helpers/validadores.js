@@ -42,9 +42,10 @@ const tienePassword = (password) =>{
     return typeof password === 'string' && password.trim() !== '';
 }
 
+// Al menos 3 letras de cualquier idioma (con sus tildes y marcas) o espacios
 const esNombreValido = (texto) => {
     if (typeof texto !== 'string') return false;
-    const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]{3,}$/;
+    const regex = /^(?:\p{L}\p{M}*|\s){3,}$/u;
     return regex.test(texto.trim());
 };
 
@@ -75,9 +76,23 @@ const esPaisValido = (pais) => {
     return regex.test(pais.trim());
 };
 
-// Validar formato fecha simple YYYY-MM-DD
+const FECHA_NACIMIENTO_MINIMA = '1900-01-01';
+
+// Fecha de nacimiento AAAA-MM-DD: que exista en el calendario, desde 1900 y no futura
 const esFechaValida = (fecha) => {
-    return typeof fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fecha);
+    if (typeof fecha !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
+    const dia = new Date(`${fecha}T00:00:00Z`);
+    // "2024-02-30" se corre a marzo: si al volver a texto cambia, ese día no existe
+    if (Number.isNaN(dia.getTime()) || dia.toISOString().slice(0, 10) !== fecha) return false;
+    return fecha >= FECHA_NACIMIENTO_MINIMA && fecha <= new Date().toISOString().slice(0, 10);
+}
+
+// Foto de perfil nueva: data URI de un JPEG o PNG (la app la achica a 256x256), con tope de tamaño
+const MAX_FOTO_PERFIL = 200_000;
+const FORMATO_FOTO_PERFIL = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+const esFotoPerfilValida = (foto) => {
+    return typeof foto === 'string' && foto.length <= MAX_FOTO_PERFIL && FORMATO_FOTO_PERFIL.test(foto);
 }
 
 // Validar que el género esté en nuestra lista permitida
@@ -96,9 +111,6 @@ const esIdValido = (id) => {
 // Exportamos todas las herramientas para que el middleware las pueda usar
 export default { 
     esEmailValido, 
-    esPasswordLargo, 
-    tieneMayuscula, 
-    tieneSigno,
     mensajeErrorPassword,
     tieneEmail,
     tienePassword,
@@ -109,5 +121,6 @@ export default {
     esPaisValido,
     esFechaValida,
     esGeneroValido,
-    esIdValido
+    esIdValido,
+    esFotoPerfilValida
 };

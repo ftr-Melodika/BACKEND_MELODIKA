@@ -14,13 +14,13 @@ const P = h.PERFIL_ID;
 const llamada = (m) => servicio[m].mock.calls.at(-1).arguments;
 const responder = (m, v) => servicio[m].mock.mockImplementationOnce(async () => v);
 const fallar = (m, e) => servicio[m].mock.mockImplementationOnce(async () => { throw e; });
-const perfilOk = { nombre: '  Ana María ', username: ' Ana_1 ', fecha_nacimiento: '2000-01-31', genero: 'Femenino', pais: ' Argentina ', avatarUrl: 'http://x/a.png', esZurdo: true, extra: 'ignorado' };
+const perfilOk = { nombre: '  Ana María ', username: ' Ana_1 ', fecha_nacimiento: '2000-01-31', genero: 'Femenino', pais: ' Argentina ', avatarUrl: 'data:image/jpeg;base64,AAAA', esZurdo: true, extra: 'ignorado' };
 
-test('POST :id/racha: devuelve el resultado (sin message)', async () => {
+test('POST :id/racha: devuelve message y el resultado', async () => {
     responder('chequearRacha', { racha: 3 });
     const r = await app.pedir('POST', `/api/perfiles/${P}/racha`);
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { success: true, data: { racha: 3 } });
+    assert.deepEqual(r.json, { success: true, message: 'Racha actualizada correctamente.', data: { racha: 3 } });
     assert.deepEqual(llamada('chequearRacha'), [h.USUARIO.id, P]);
 });
 
@@ -59,11 +59,16 @@ test('POST :id/mensajes: validaciones -> 400 sin llamar al service', async () =>
     assert.equal(servicio.registrarMensaje.mock.callCount(), antes);
 });
 
-test('POST :id/mensajes: falla guardar -> 500 por el mapper de perfiles', async () => {
-    fallar('registrarMensaje', new Error('No se pudo guardar el mensaje.'));
-    const r = await app.pedir('POST', `/api/perfiles/${P}/mensajes`, { body: { tipo: 'contacto', mensaje: 'mensaje largo ok' } });
+test('POST :id/mensajes: falla el envío -> 500; límite alcanzado -> 429', async () => {
+    const body = { tipo: 'contacto', mensaje: 'mensaje largo ok' };
+    fallar('registrarMensaje', new Error('No se pudo enviar el mensaje. Probá de nuevo en unos minutos.'));
+    let r = await app.pedir('POST', `/api/perfiles/${P}/mensajes`, { body });
     assert.equal(r.status, 500);
-    assert.equal(r.json.message, 'Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde.');
+    assert.equal(r.json.message, 'No se pudo enviar el mensaje. Probá de nuevo en unos minutos.');
+    fallar('registrarMensaje', Object.assign(new Error('Límite de mensajes alcanzado'), { status: 429 }));
+    r = await app.pedir('POST', `/api/perfiles/${P}/mensajes`, { body });
+    assert.equal(r.status, 429);
+    assert.deepEqual(r.json, { success: false, message: 'Ya mandaste varios mensajes. Probá de nuevo en un rato.' });
 });
 
 test('GET /: lista perfiles con mensaje "Tiene perfiles"', async () => {
@@ -111,7 +116,7 @@ test('POST /: crea (201); el service recibe solo los campos permitidos y normali
     assert.equal(authId, h.USUARIO.id);
     assert.deepEqual(datos, {
         nombre: 'Ana María', username: 'ana_1', fecha_nacimiento: '2000-01-31', genero: 'Femenino',
-        pais: 'Argentina', avatarUrl: 'http://x/a.png', esZurdo: true,
+        pais: 'Argentina', avatarUrl: 'data:image/jpeg;base64,AAAA', esZurdo: true,
     });
 });
 
@@ -155,17 +160,40 @@ test('POST /: errores del service -> límite 400, username repetido 409, nombre 
     assert.equal(r.status, 409);
 });
 
-test('DELETE /:id: 200 sin data', async () => {
+test('DELETE /:id: 200 con data null', async () => {
     const r = await app.pedir('DELETE', `/api/perfiles/${P}`);
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { success: true, message: 'Perfil eliminado exitosamente.' });
+    assert.deepEqual(r.json, { success: true, message: 'Perfil eliminado exitosamente.', data: null });
     assert.deepEqual(llamada('eliminarPerfil'), [h.USUARIO.id, P]);
 });
 
-test('DELETE /:id: "Perfil no encontrado o no autorizado" -> 404', async () => {
-    fallar('eliminarPerfil', new Error('Perfil no encontrado o no autorizado'));
-    const r = await app.pedir('DELETE', `/api/perfiles/${P}`);
-    assert.equal(r.status, 404);
+test('PUT /:id: null en foto y género llega al service; ausente no llega', async () => {
+    await app.pedir('PUT', `/api/perfiles/${P}`, { body: { avatarUrl: null, genero: null } });
+    let datos = llamada('actualizarPerfil')[2];
+    assert.deepEqual([datos.avatarUrl, datos.genero], [null, null]);
+    await app.pedir('PUT', `/api/perfiles/${P}`, { body: {} });
+    datos = llamada('actualizarPerfil')[2];
+    assert.deepEqual([datos.avatarUrl, datos.genero], [undefined, undefined]);
+});
+
+test('PUT /:id: la foto guardada (aunque sea una URL) pasa el validador; tipos raros o NUL no', async () => {
+    let r = await app.pedir('PUT', `/api/perfiles/${P}`, { body: { avatarUrl: 'https://vieja.test/a.png' } });
+    assert.equal(r.status, 200);
+    for (const avatarUrl of [123, false, {}, ['x'], 'data:\u0000']) {
+        r = await app.pedir('PUT', `/api/perfiles/${P}`, { body: { avatarUrl } });
+        assert.equal(r.status, 400, JSON.stringify(avatarUrl));
+        assert.equal(r.json.message, 'La foto de perfil no es válida o es demasiado grande.');
+    }
+});
+
+test('POST /: foto nueva solo JPEG o PNG en base64; null o "" se aceptan', async () => {
+    const crear = (avatarUrl) => app.pedir('POST', '/api/perfiles/', { body: { nombre: 'Ana', username: 'ana', avatarUrl } });
+    for (const buena of [null, '', 'data:image/png;base64,AAAA']) {
+        assert.equal((await crear(buena)).status, 201, String(buena));
+    }
+    for (const mala of ['https://x.test/a.png', 'javascript:alert(1)', 'data:image/jpeg;base64,AA\u0000', 7]) {
+        assert.equal((await crear(mala)).status, 400, String(mala));
+    }
 });
 
 test('PUT /:id: actualiza con solo los campos permitidos (username no se puede cambiar)', async () => {
@@ -232,5 +260,15 @@ test('body ausente o con tipos incorrectos -> 400 (nunca 500) y el service no se
         const r = await app.pedir(m, ruta, { body });
         assert.equal(r.status, 400, `${m} ${ruta} ${JSON.stringify(body)}`);
         assert.equal(r.json.success, false);
+    }
+});
+
+test('PUT /:id: quitar llega al service; un campo que no se puede borrar -> 400', async () => {
+    await app.pedir('PUT', `/api/perfiles/${P}`, { body: { quitar: ['avatarUrl', 'genero', 'pais'] } });
+    assert.deepEqual(llamada('actualizarPerfil')[2].quitar, ['avatarUrl', 'genero', 'pais']);
+    for (const quitar of ['avatarUrl', ['nombre'], [null], {}]) {
+        const r = await app.pedir('PUT', `/api/perfiles/${P}`, { body: { quitar } });
+        assert.equal(r.status, 400, JSON.stringify(quitar));
+        assert.equal(r.json.message, 'quitar solo admite estos campos: avatarUrl, genero, pais.');
     }
 });

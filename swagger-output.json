@@ -22,20 +22,6 @@
         }
       }
     },
-    "/api/cuentas/": {
-      "get": {
-        "tags": [
-          "Cuentas"
-        ],
-        "summary": "Ruta protegida de prueba",
-        "description": "",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
     "/api/cuentas/yo": {
       "get": {
         "tags": [
@@ -382,26 +368,6 @@
           "default": {
             "description": ""
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -507,6 +473,30 @@
           "Social"
         ],
         "summary": "Listar solicitudes de amistad pendientes",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/perfiles/{id}/solicitudes/conteo": {
+      "get": {
+        "tags": [
+          "Social"
+        ],
+        "summary": "Cantidad de solicitudes de amistad recibidas sin responder",
         "description": "",
         "parameters": [
           {
@@ -810,26 +800,6 @@
           "default": {
             "description": ""
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -1008,26 +978,6 @@
           "default": {
             "description": ""
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -1068,26 +1018,6 @@
           "default": {
             "description": ""
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       },
       "delete": {
@@ -1125,26 +1055,6 @@
         "responses": {
           "default": {
             "description": ""
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -1250,7 +1160,7 @@
         "tags": [
           "Rankings"
         ],
-        "summary": "Invitar al grupo a un ranking: lo crea, suma a quien invita y manda la invitación al chat",
+        "summary": "Invitar al grupo a un ranking: lo crea, suma a quien invita y manda la invitación al chat (si solo los admins envían, solo un admin)",
         "description": "",
         "parameters": [
           {
@@ -1273,26 +1183,6 @@
         "responses": {
           "default": {
             "description": ""
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       },
@@ -1348,15 +1238,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  },
                   "nombre": {
                     "example": "any"
                   },
@@ -1397,26 +1278,6 @@
           "default": {
             "description": ""
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -1448,26 +1309,6 @@
         "responses": {
           "default": {
             "description": ""
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -1516,15 +1357,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  },
                   "nombre": {
                     "example": "any"
                   },
@@ -1582,15 +1414,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  },
                   "nombre": {
                     "example": "any"
                   },
@@ -1648,15 +1471,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  },
                   "nombre": {
                     "example": "any"
                   },
@@ -1699,26 +1513,6 @@
           "default": {
             "description": ""
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -1742,26 +1536,6 @@
         "responses": {
           "default": {
             "description": ""
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -1879,26 +1653,6 @@
           "default": {
             "description": ""
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "destinoId": {
-                    "example": "any"
-                  },
-                  "username": {
-                    "example": "any"
-                  },
-                  "token": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       },
       "put": {
@@ -1906,7 +1660,7 @@
           "Perfiles"
         ],
         "summary": "Actualizar datos de perfil",
-        "description": "",
+        "description": "Un campo ausente, null o vacío no cambia nada. Para borrar la foto, el género o el país: \"quitar\": [\"avatarUrl\", \"genero\", \"pais\"].",
         "parameters": [
           {
             "name": "id",
@@ -2020,7 +1774,7 @@
           "Cursos"
         ],
         "summary": "Completar lección / ejercicio",
-        "description": "Body opcional: { \"omitida\": true } saltea la lección: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez.",
+        "description": "Body opcional: { \"omitida\": true } saltea la lección: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez. Errores: 403 si el curso o la lección están bloqueados; 400 con codigo \"LECCION_YA_COMPLETADA\" si el XP ya estaba reclamado.",
         "parameters": [
           {
             "name": "perfilId",
@@ -2365,7 +2119,7 @@
           },
           "avatarUrl": {
             "type": "string",
-            "example": "https://ejemplo.com/avatar.jpg"
+            "example": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
           },
           "esZurdo": {
             "type": "boolean",
@@ -2398,7 +2152,7 @@
           },
           "avatarUrl": {
             "type": "string",
-            "example": "https://ejemplo.com/avatar2.jpg"
+            "example": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
           },
           "esPublico": {
             "type": "boolean",
@@ -2407,6 +2161,11 @@
           "esZurdo": {
             "type": "boolean",
             "example": false
+          },
+          "quitar": {
+            "type": "array",
+            "example": [],
+            "items": {}
           }
         }
       },

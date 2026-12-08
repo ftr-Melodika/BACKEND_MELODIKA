@@ -2,14 +2,25 @@ import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
+import { ESTADO_PENDIENTE, ESTADO_ACEPTADA, ESTADO_RECHAZADA } from '../helpers/relacionAmistad.js';
+import { joinPerfilActivo } from './miembrosActivos.js';
 
 const UNIQUE_VIOLATION = '23505';
 
+// El par se busca en cualquier dirección, con las mismas expresiones del índice amistades_par_unico
 const BUSCAR_PAR = `
     SELECT id, perfil_1_id, perfil_2_id, estado
     FROM amistades
-    WHERE (perfil_1_id = $1 AND perfil_2_id = $2) OR (perfil_1_id = $2 AND perfil_2_id = $1)
+    WHERE LEAST(perfil_1_id, perfil_2_id) = LEAST($1::uuid, $2::uuid)
+      AND GREATEST(perfil_1_id, perfil_2_id) = GREATEST($1::uuid, $2::uuid)
     LIMIT 1
+`;
+
+// Las amistades de $1 junto con el perfil (activo) de la otra persona
+const AMISTADES_CON_OTRO_PERFIL = `
+    FROM amistades a
+    ${joinPerfilActivo('CASE WHEN a.perfil_2_id = $1 THEN a.perfil_1_id ELSE a.perfil_2_id END')}
+    WHERE (a.perfil_1_id = $1 OR a.perfil_2_id = $1)
 `;
 
 class AmistadRepository {
@@ -44,7 +55,7 @@ class AmistadRepository {
                 const existente = previa.rows[0];
 
                 // Solo hubo una lectura: no hay nada que revertir
-                if (existente && existente.estado !== 'rechazada') {
+                if (existente && existente.estado !== ESTADO_RECHAZADA) {
                     return { existente };
                 }
 
@@ -52,14 +63,14 @@ class AmistadRepository {
                 const resultado = existente
                     ? await client.query(
                         `UPDATE amistades
-                         SET perfil_1_id = $1, perfil_2_id = $2, estado = 'pendiente', created_at = NOW()
+                         SET perfil_1_id = $1, perfil_2_id = $2, estado = '${ESTADO_PENDIENTE}', created_at = NOW()
                          WHERE id = $3
                          RETURNING id, estado`,
                         [emisorId, destinoId, existente.id]
                     )
                     : await client.query(
                         `INSERT INTO amistades (perfil_1_id, perfil_2_id, estado)
-                         VALUES ($1, $2, 'pendiente')
+                         VALUES ($1, $2, '${ESTADO_PENDIENTE}')
                          RETURNING id, estado`,
                         [emisorId, destinoId]
                     );
@@ -80,7 +91,7 @@ class AmistadRepository {
             const resultado = await pool.query(
                 `UPDATE amistades
                  SET estado = $3
-                 WHERE id = $1 AND perfil_2_id = $2 AND estado = 'pendiente'
+                 WHERE id = $1 AND perfil_2_id = $2 AND estado = '${ESTADO_PENDIENTE}'
                  RETURNING id, estado`,
                 [amistadId, destinatarioId, nuevoEstado]
             );
@@ -97,8 +108,8 @@ class AmistadRepository {
                 `DELETE FROM amistades
                  WHERE id = $1
                    AND (
-                        (estado = 'aceptada' AND (perfil_1_id = $2 OR perfil_2_id = $2))
-                        OR (estado = 'pendiente' AND perfil_1_id = $2)
+                        (estado = '${ESTADO_ACEPTADA}' AND (perfil_1_id = $2 OR perfil_2_id = $2))
+                        OR (estado = '${ESTADO_PENDIENTE}' AND perfil_1_id = $2)
                    )
                  RETURNING id`,
                 [amistadId, perfilId]
@@ -114,12 +125,8 @@ class AmistadRepository {
             const resultado = await pool.query(
                 `SELECT a.id AS amistad_id, a.created_at, a.perfil_2_id = $1 AS recibida,
                         p.id, p.nombre, p.username, p.avatar_url
-                 FROM amistades a
-                 JOIN perfiles p
-                   ON p.id = CASE WHEN a.perfil_2_id = $1 THEN a.perfil_1_id ELSE a.perfil_2_id END
-                 WHERE (a.perfil_1_id = $1 OR a.perfil_2_id = $1)
-                   AND a.estado = 'pendiente'
-                   AND p.activo = true
+                 ${AMISTADES_CON_OTRO_PERFIL}
+                   AND a.estado = '${ESTADO_PENDIENTE}'
                  ORDER BY a.created_at DESC`,
                 [perfilId]
             );
@@ -129,16 +136,27 @@ class AmistadRepository {
         }
     }
 
+    async contarSolicitudesRecibidas(perfilId) {
+        try {
+            const resultado = await pool.query(
+                `SELECT COUNT(*)::int AS total
+                 ${AMISTADES_CON_OTRO_PERFIL}
+                   AND a.perfil_2_id = $1
+                   AND a.estado = '${ESTADO_PENDIENTE}'`,
+                [perfilId]
+            );
+            return resultado.rows[0].total;
+        } catch (error) {
+            manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_AMISTADES);
+        }
+    }
+
     async listarAmigos(perfilId) {
         try {
             const resultado = await pool.query(
                 `SELECT a.id AS amistad_id, p.id, p.nombre, p.username, p.avatar_url
-                 FROM amistades a
-                 JOIN perfiles p
-                   ON p.id = CASE WHEN a.perfil_2_id = $1 THEN a.perfil_1_id ELSE a.perfil_2_id END
-                 WHERE (a.perfil_1_id = $1 OR a.perfil_2_id = $1)
-                   AND a.estado = 'aceptada'
-                   AND p.activo = true
+                 ${AMISTADES_CON_OTRO_PERFIL}
+                   AND a.estado = '${ESTADO_ACEPTADA}'
                  ORDER BY p.nombre ASC`,
                 [perfilId]
             );
@@ -153,12 +171,8 @@ class AmistadRepository {
         try {
             const resultado = await pool.query(
                 `SELECT p.id
-                 FROM amistades a
-                 JOIN perfiles p
-                   ON p.id = CASE WHEN a.perfil_2_id = $1 THEN a.perfil_1_id ELSE a.perfil_2_id END
-                 WHERE (a.perfil_1_id = $1 OR a.perfil_2_id = $1)
-                   AND a.estado = 'aceptada'
-                   AND p.activo = true
+                 ${AMISTADES_CON_OTRO_PERFIL}
+                   AND a.estado = '${ESTADO_ACEPTADA}'
                    AND p.id = ANY($2::uuid[])`,
                 [perfilId, candidatosIds]
             );
@@ -172,12 +186,8 @@ class AmistadRepository {
         try {
             const resultado = await pool.query(
                 `SELECT COUNT(*)::int AS total
-                 FROM amistades a
-                 JOIN perfiles p
-                   ON p.id = CASE WHEN a.perfil_2_id = $1 THEN a.perfil_1_id ELSE a.perfil_2_id END
-                 WHERE (a.perfil_1_id = $1 OR a.perfil_2_id = $1)
-                   AND a.estado = 'aceptada'
-                   AND p.activo = true`,
+                 ${AMISTADES_CON_OTRO_PERFIL}
+                   AND a.estado = '${ESTADO_ACEPTADA}'`,
                 [perfilId]
             );
             return resultado.rows[0].total;

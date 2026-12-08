@@ -1,6 +1,10 @@
 import PerfilRepository, { DIAS_MAXIMOS_SIN_PRACTICAR } from '../repositories/PerfilesRepository.js';
 import CuentaRepository from '../repositories/cuentaRepository.js';
+import status from 'http-status-codes';
 import { CacheTemporal } from '../helpers/cacheTemporal.js';
+import { LimiteDeUsos } from '../helpers/limiteDeUsos.js';
+import { errorConEstado } from '../helpers/errorConEstado.js';
+import validadores from '../helpers/validadores.js';
 import { enviarMail } from '../helpers/enviarMail.js';
 
 const perfilRepository = new PerfilRepository();
@@ -14,20 +18,40 @@ const MAX_PERFILES = 4;
 const SEGUNDOS_CACHE_CUENTA = 300;
 const cuentasPorAuthId = new CacheTemporal({ duracionMs: SEGUNDOS_CACHE_CUENTA * 1000, maximo: 1000 });
 
+// Mensajes (feedback, reportes, contacto) que puede mandar una cuenta por hora
+const MAX_MENSAJES_POR_HORA = 5;
+const UNA_HORA_MS = 60 * 60 * 1000;
+const limiteMensajes = new LimiteDeUsos({ maximo: MAX_MENSAJES_POR_HORA, ventanaMs: UNA_HORA_MS });
+
 class PerfilService {
 
-   async validarAccesoPerfil(authId, perfilId) {
+    // Casi todas las rutas pasan por acá: usa la consulta liviana. perfilExistente.racha es el valor
+    // guardado; la racha vigente se pide con obtenerRacha.
+    async validarAccesoPerfil(authId, perfilId) {
+        return await this._cargarConAcceso(authId, perfilRepository.obtenerParaAcceso(perfilId));
+    }
+
+    async _cargarConAcceso(authId, consultaPerfil) {
         // La cuenta y el perfil no dependen uno del otro: se piden a la vez
         const [cuenta, perfilExistente] = await Promise.all([
             this._obtenerCuentaValidada(authId),
-            perfilRepository.obtenerPorId(perfilId),
+            consultaPerfil,
         ]);
 
         this._validarEstadoYPermisos(perfilExistente, cuenta.id);
-        
+
         return { cuenta, perfilExistente };
-   }
-    
+    }
+
+    async obtenerRacha(perfilId) {
+        return await perfilRepository.obtenerRacha(perfilId);
+    }
+
+    // Al borrar una cuenta, para que no siga recordada
+    olvidarCuenta(authId) {
+        cuentasPorAuthId.borrar(authId);
+    }
+
     async _obtenerCuentaValidada(authId) {
         let cuenta = cuentasPorAuthId.obtener(authId);
         if (!cuenta) {
@@ -55,8 +79,9 @@ class PerfilService {
     }
 
 
+    // El perfil se le muestra al usuario, así que trae la racha vigente
     async obtenerPerfil(authId, perfilId) {
-        const { perfilExistente } = await this.validarAccesoPerfil(authId, perfilId);
+        const { perfilExistente } = await this._cargarConAcceso(authId, perfilRepository.obtenerPorId(perfilId));
         return perfilExistente;
     }
 
@@ -110,9 +135,18 @@ class PerfilService {
 
     async actualizarPerfil(authId, perfilId, datosPerfil) {
 
-        const { cuenta } = await this.validarAccesoPerfil(authId, perfilId);
+        const { cuenta, perfilExistente } = await this.validarAccesoPerfil(authId, perfilId);
+        this._exigirFotoValida(datosPerfil.avatarUrl, perfilExistente.avatarUrl);
 
         return await perfilRepository.actualizarPerfil(perfilId, cuenta.id, datosPerfil);
+    }
+
+    // Una foto nueva tiene que ser JPEG o PNG en base64. La app reenvía siempre la guardada, y esa vale.
+    _exigirFotoValida(fotoNueva, fotoGuardada) {
+        if (!fotoNueva || fotoNueva === fotoGuardada) return;
+        if (!validadores.esFotoPerfilValida(fotoNueva)) {
+            throw errorConEstado("La foto de perfil no es válida", status.BAD_REQUEST);
+        }
     }
 
     async chequearRacha(authId, perfilId) {
@@ -150,7 +184,13 @@ class PerfilService {
 
     // Feedback, reportes y consultas: se envían por mail (no se guardan en la base)
     async registrarMensaje(authId, perfilId, tipo, { categoria, mensaje, nombre, email }) {
-        const { perfilExistente } = await this.validarAccesoPerfil(authId, perfilId);
+        const { cuenta, perfilExistente } = await this.validarAccesoPerfil(authId, perfilId);
+
+        // El cupo es de la cuenta: tener varios perfiles no lo multiplica
+        const devolverCupo = limiteMensajes.reservar(cuenta.id);
+        if (!devolverCupo) {
+            throw errorConEstado("Límite de mensajes alcanzado", status.TOO_MANY_REQUESTS);
+        }
 
         const etiquetas = { feedback: 'Feedback', reporte_error: 'Reporte de error', contacto: 'Contacto' };
         const remitente = nombre || perfilExistente.nombre || perfilExistente.username;
@@ -165,7 +205,12 @@ class PerfilService {
             mensaje,
         ].filter((linea) => linea !== null).join('\n');
 
-        await enviarMail({ asunto, texto, replyTo: email });
+        try {
+            await enviarMail({ asunto, texto, replyTo: email });
+        } catch (error) {
+            devolverCupo(); // lo que no se envió no cuenta
+            throw error;
+        }
         return { enviado: true };
     }
 }

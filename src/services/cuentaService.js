@@ -1,6 +1,10 @@
 import status from 'http-status-codes';
 import AuthRepository from '../repositories/authRepository.js';
 import CuentaRepository from '../repositories/cuentaRepository.js';
+import perfilService from './perfilService.js';
+import { errorConEstado } from '../helpers/errorConEstado.js';
+import { esFalloTemporalSupabase } from '../helpers/erroresSupabase.js';
+import { conLimiteDeTiempo } from '../helpers/conLimiteDeTiempo.js';
 
 const cuentaRepository = new CuentaRepository();
 const authRepository = new AuthRepository();
@@ -9,15 +13,20 @@ const authRepository = new AuthRepository();
 // pueden venir de un fallo al enviar el correo, que solo ocurre con cuentas que existen.
 const ESTADOS_SIN_CONEXION_SUPABASE = [0, 502, 503];
 
+// Tiempos máximos de espera a Supabase. La librería puede reintentar ~25 s, y la app no espera tanto:
+// el refresh responde en 8 s y el cambio de contraseña (los tres pasos juntos) antes de 10 s.
+const LIMITE_REFRESCO_MS = 8000;
+const LIMITE_CONFIRMAR_PASSWORD_MS = 3500;
+const LIMITE_CAMBIAR_PASSWORD_MS = 4000;
+const LIMITE_CERRAR_SESIONES_MS = 1500;
+
 const armarSesion = (session) => ({
     token: session.access_token,
     refreshToken: session.refresh_token,
     expiresAt: session.expires_at, // segundos desde epoch
 });
 
-const crearError = (mensaje, codigoEstado) => Object.assign(new Error(mensaje), { status: codigoEstado });
-
-const errorSinConexion = () => crearError("Sin conexión con el servicio de cuentas", status.SERVICE_UNAVAILABLE);
+const errorSinConexion = () => errorConEstado("Sin conexión con el servicio de cuentas", status.SERVICE_UNAVAILABLE);
 
 const sinConexion = (error) => ESTADOS_SIN_CONEXION_SUPABASE.includes(error.status);
 
@@ -25,9 +34,48 @@ const sinConexion = (error) => ESTADOS_SIN_CONEXION_SUPABASE.includes(error.stat
 const errorDeCodigoCorreo = (error, mensajeEnlaceInvalido) => {
     if (sinConexion(error)) return errorSinConexion();
     if (error.status >= status.INTERNAL_SERVER_ERROR || error.status === status.TOO_MANY_REQUESTS) {
-        return crearError(error.message, error.status);
+        return errorConEstado(error.message, error.status);
     }
-    return crearError(mensajeEnlaceInvalido, status.BAD_REQUEST);
+    return errorConEstado(mensajeEnlaceInvalido, status.BAD_REQUEST);
+};
+
+// Qué lanzar si el fallo con la contraseña es pasajero; null si no lo es
+const errorPasajeroDePassword = (error) => {
+    if (error.status === status.TOO_MANY_REQUESTS) {
+        return errorConEstado("Demasiados intentos con la contraseña", status.TOO_MANY_REQUESTS);
+    }
+    return esFalloTemporalSupabase(error) ? errorSinConexion() : null;
+};
+
+const sonCredencialesInvalidas = (error) =>
+    error.code === 'invalid_credentials' || error.message === 'Invalid login credentials';
+
+// Solo las credenciales inválidas significan "contraseña incorrecta"
+const errorAlConfirmarPassword = (error) => {
+    if (sonCredencialesInvalidas(error)) return errorConEstado("Contraseña incorrecta", status.FORBIDDEN);
+    return errorPasajeroDePassword(error) ?? errorConEstado(error.message, status.INTERNAL_SERVER_ERROR);
+};
+
+// Cierra sesiones cuando el resultado de la operación ya está decidido: si falla, solo queda anotado
+const cerrarSinFallar = async (cerrar, aviso) => {
+    try {
+        const { error } = await conLimiteDeTiempo(cerrar(), LIMITE_CERRAR_SESIONES_MS, errorSinConexion);
+        if (error) console.warn(`${aviso}: ${error.status}`);
+    } catch (error) {
+        console.warn(`${aviso}: ${error.status ?? error.name}`);
+    }
+};
+
+// Pide un correo sin revelar si la cuenta existe: solo falla cuando no se pudo llegar a Supabase.
+// Cualquier otro rechazo (límite de envíos, fallo del correo) termina igual que un éxito.
+const enviarCorreoSinRevelar = async (enviar, aviso) => {
+    const { error } = await enviar();
+    if (!error) return;
+
+    if (sinConexion(error)) throw errorSinConexion();
+
+    // El usuario no se entera, así que queda anotado para detectar un correo mal configurado (sin el email)
+    console.warn(`${aviso}: ${error.status} ${error.code ?? error.name}`);
 };
 
 class CuentaService {
@@ -36,11 +84,8 @@ class CuentaService {
         const { data, error } = await authRepository.iniciarSesion(email, password);
 
         // 2. Si hay un error (contraseña incorrecta, mail no existe, etc.), cortamos acá
-        if (error) {
-            const err = new Error(error.message); 
-            err.status = error.status; 
-            throw err; 
-        }
+        if (error && sinConexion(error)) throw errorSinConexion();
+        if (error) throw errorConEstado(error.message, error.status);
 
         // 3. Si todo está bien, simplemente devolvemos el token y el usuario al Controller.
         // (El trigger de la base de datos ya nos garantiza que este usuario existe en nuestra tabla 'cuentas',
@@ -54,12 +99,14 @@ class CuentaService {
     // Canjea un refresh token por una sesión nueva (access token + refresh token nuevos).
     // Supabase rota el refresh token: la app tiene que guardar SIEMPRE el nuevo que devolvemos.
     async refrescarSesion(refreshToken) {
-        const { data, error } = await authRepository.refrescarSesion(refreshToken);
+        const { data, error } = await conLimiteDeTiempo(
+            authRepository.refrescarSesion(refreshToken), LIMITE_REFRESCO_MS, errorSinConexion);
+
+        // Primero lo pasajero: un 401 acá hace que la app cierre la sesión
+        if (error && esFalloTemporalSupabase(error)) throw errorSinConexion();
 
         if (error || !data?.session) {
-            const err = new Error('Sesión inválida, iniciá sesión de nuevo');
-            err.status = status.UNAUTHORIZED;
-            throw err;
+            throw errorConEstado('Sesión inválida, iniciá sesión de nuevo', status.UNAUTHORIZED);
         }
 
         return armarSesion(data.session);
@@ -79,16 +126,14 @@ class CuentaService {
 
     async registrar(cuentaData) {
         const { data, error } = await authRepository.registrar(cuentaData);
-        if (error) {
-            const err = new Error(error.message);
-            err.status = error.status;
-            throw err;
-        }
+        if (error && sinConexion(error)) throw errorSinConexion();
+        // El código de Supabase (ej. weak_password) lo usa el mapper
+        if (error) throw Object.assign(errorConEstado(error.message, error.status), { code: error.code });
 
         // Con la confirmación de correo activada, Supabase no da error si el email ya tiene cuenta:
         // devuelve un usuario sin identidades
         if (data.user?.identities?.length === 0) {
-            throw crearError("User already registered", status.BAD_REQUEST);
+            throw errorConEstado("User already registered", status.BAD_REQUEST);
         }
 
         return { user: data.user };
@@ -96,25 +141,14 @@ class CuentaService {
 
     // Reenvía el correo de confirmación. Como en la recuperación, no revela si la cuenta existe.
     async reenviarConfirmacion(email) {
-        const { error } = await authRepository.reenviarConfirmacion(email);
-        if (!error) return;
-
-        if (sinConexion(error)) throw errorSinConexion();
-
-        // El usuario no se entera, así que queda anotado (sin el email)
-        console.warn(`Correo de confirmación no reenviado: ${error.status} ${error.code ?? error.name}`);
+        await enviarCorreoSinRevelar(
+            () => authRepository.reenviarConfirmacion(email), 'Correo de confirmación no reenviado');
     }
 
-    // Pide el correo de recuperación. Para no revelar si la cuenta existe, solo falla cuando no se pudo
-    // llegar a Supabase: cualquier otro rechazo (límite de envíos, fallo del correo) termina igual que un éxito.
+    // Pide el correo de recuperación, sin revelar si la cuenta existe.
     async solicitarRecuperacionPassword(email) {
-        const { error } = await authRepository.enviarRecuperacionPassword(email);
-        if (!error) return;
-
-        if (sinConexion(error)) throw errorSinConexion();
-
-        // El usuario no se entera, así que queda anotado para poder detectar un correo mal configurado (sin el email)
-        console.warn(`Recuperación de contraseña no enviada: ${error.status} ${error.code ?? error.name}`);
+        await enviarCorreoSinRevelar(
+            () => authRepository.enviarRecuperacionPassword(email), 'Recuperación de contraseña no enviada');
     }
 
     // Fija la contraseña nueva con el código del correo y cierra todas las sesiones abiertas.
@@ -127,7 +161,7 @@ class CuentaService {
 
         const { error } = await authRepository.actualizarPassword(cliente, passwordNueva);
         // 'same_password' no es un fallo a medias: la contraseña pedida ya es la de la cuenta
-        if (error && error.code !== 'same_password') throw crearError(error.message, error.status);
+        if (error && error.code !== 'same_password') throw errorConEstado(error.message, error.status);
 
         const { error: errorCierre } = await authRepository.cerrarTodasLasSesiones(cliente);
         // La contraseña ya cambió: no se le responde error al usuario, queda anotado
@@ -156,16 +190,11 @@ class CuentaService {
     // Comprueba la contraseña con Supabase y devuelve la sesión que abre (sirve para actuar como ese usuario)
     async confirmarPassword(user, password, cliente) {
         if (typeof password !== 'string' || password.trim() === '') {
-            const err = new Error("Falta la contraseña para confirmar");
-            err.status = status.BAD_REQUEST;
-            throw err;
+            throw errorConEstado("Falta la contraseña para confirmar", status.BAD_REQUEST);
         }
-        const { data, error } = await authRepository.iniciarSesion(user.email, password, cliente);
-        if (error) {
-            const err = new Error("Contraseña incorrecta");
-            err.status = status.FORBIDDEN;
-            throw err;
-        }
+        const { data, error } = await conLimiteDeTiempo(
+            authRepository.iniciarSesion(user.email, password, cliente), LIMITE_CONFIRMAR_PASSWORD_MS, errorSinConexion);
+        if (error) throw errorAlConfirmarPassword(error);
         return data.session;
     }
 
@@ -175,25 +204,54 @@ class CuentaService {
         }
 
         await cuentaRepository.eliminarPorAuthId(user.id);
+        perfilService.olvidarCuenta(user.id);
     }
 
-    async cambiarPassword(user, passwordActual, passwordNueva) {
+    // Cambia la contraseña y cierra las otras sesiones; la de la app (accessToken) sigue abierta.
+    async cambiarPassword(user, passwordActual, passwordNueva, accessToken) {
         if (!this.tieneContraseña(user)) {
-            const err = new Error("La cuenta no usa contraseña");
-            err.status = status.BAD_REQUEST;
-            throw err;
+            throw errorConEstado("La cuenta no usa contraseña", status.BAD_REQUEST);
         }
 
-        // Cliente propio de esta operación: queda logueado como el usuario para poder cambiarle la clave
-        const cliente = authRepository.crearCliente();
-        await this.confirmarPassword(user, passwordActual, cliente);
+        // Confirmar la contraseña actual abre una sesión temporal en este cliente
+        const temporal = authRepository.crearCliente();
+        await this.confirmarPassword(user, passwordActual, temporal);
+        const cerrarTemporal = () => cerrarSinFallar(
+            () => authRepository.cerrarSesionDelCliente(temporal), 'No se pudo cerrar la sesión temporal');
 
-        const { error } = await authRepository.actualizarPassword(cliente, passwordNueva);
-        if (error) {
-            const err = new Error(error.message);
-            err.status = error.status;
-            throw err;
+        let usoSesionTemporal;
+        try {
+            const cambio = await conLimiteDeTiempo(
+                this._guardarPasswordNueva(accessToken, temporal, passwordNueva), LIMITE_CAMBIAR_PASSWORD_MS, errorSinConexion);
+            if (cambio.error) {
+                throw errorPasajeroDePassword(cambio.error) ?? errorConEstado(cambio.error.message, cambio.error.status);
+            }
+            usoSesionTemporal = cambio.usoSesionTemporal;
+        } catch (error) {
+            await cerrarTemporal();
+            throw error;
         }
+
+        // La contraseña ya cambió: desde acá no se le responde error al usuario
+        if (usoSesionTemporal) return cerrarTemporal();
+        await cerrarSinFallar(
+            () => authRepository.cerrarOtrasSesiones(accessToken),
+            'No se pudieron cerrar las otras sesiones tras cambiar la contraseña');
+    }
+
+    // Al cambiar la contraseña, Supabase cierra las sesiones menos la que hizo el cambio:
+    // por eso se cambia con la sesión de la app y no con la temporal.
+    async _guardarPasswordNueva(accessToken, temporal, passwordNueva) {
+        const sesionApp = authRepository.crearCliente();
+        const { error: errorSesion } = await authRepository.usarSesion(sesionApp, accessToken);
+        if (errorSesion) return { error: errorSesion };
+
+        const { error } = await authRepository.actualizarPassword(sesionApp, passwordNueva);
+        if (error?.code !== 'reauthentication_needed') return { error };
+
+        // Supabase puede exigir una sesión reciente para cambiar la clave: ahí solo sirve la temporal
+        const reintento = await authRepository.actualizarPassword(temporal, passwordNueva);
+        return { error: reintento.error, usoSesionTemporal: true };
     }
 }
 

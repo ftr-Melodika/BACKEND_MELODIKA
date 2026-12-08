@@ -118,9 +118,9 @@ test('responderSolicitud: no existe, no es el receptor, ya respondida', async ()
     await rechaza(servicio.responderSolicitud('a', 'P1', 5, 'aceptar'), 'La solicitud ya fue respondida');
 });
 
-test('eliminarAmistad: si el repositorio la borra, termina sin error', async () => {
+test('eliminarAmistad: si el repositorio la borra, devuelve el id eliminado', async () => {
     amistadFalso.eliminar = async (a, p) => { llamadas.push(['elim', a, p]); return true; };
-    assert.equal(await servicio.eliminarAmistad('a', 'P1', 3), undefined);
+    assert.deepEqual(await servicio.eliminarAmistad('a', 'P1', 3), { amistadId: 3 });
     assert.deepEqual(llamadas.at(-1), ['elim', 3, 'P1']);
 });
 
@@ -206,4 +206,10 @@ test('filtrarAmigos: delega en el repositorio y devuelve lo mismo', async () => 
     amistadFalso.filtrarAmigos = async (p, ids) => { llamadas.push(['filtrar', p, ids]); return ['A']; };
     assert.deepEqual(await servicio.filtrarAmigos('P1', ['A', 'B']), ['A']);
     assert.deepEqual(llamadas[0], ['filtrar', 'P1', ['A', 'B']]);
+});
+
+test('contarSolicitudes: devuelve cuántas recibidas hay, sin listar', async () => {
+    perfilServiceFalso.validarAccesoPerfil = async () => ({});
+    amistadFalso.contarSolicitudesRecibidas = async (id) => (id === 'P1' ? 2 : 0);
+    assert.deepEqual(await servicio.contarSolicitudes('a', 'P1'), { recibidas: 2 });
 });

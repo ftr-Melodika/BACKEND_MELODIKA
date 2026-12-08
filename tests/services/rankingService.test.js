@@ -22,7 +22,7 @@ beforeEach(() => {
         for (const k of Object.keys(o)) delete o[k];
     }
     perfilServiceFalso.validarAccesoPerfil = async (...a) => { llamadas.push(['acceso', ...a]); };
-    grupoServiceFalso.exigirMembresia = async (...a) => { llamadas.push(['membresia', ...a]); };
+    grupoServiceFalso.exigirMembresia = async (...a) => { llamadas.push(['membresia', ...a]); return { mi_rol: 'miembro' }; };
 });
 
 const rechazaConEstado = (promesa, mensaje, estado) =>
@@ -103,6 +103,20 @@ test('invitar: crea el ranking y devuelve el detalle', async () => {
 test('invitar: si el grupo ya tiene ranking responde 409', async () => {
     rankingFalso.crearConInvitacion = async () => false;
     await rechazaConEstado(servicio.invitar('auth', 'P1', 'G1'), 'El grupo ya tiene un ranking', 409);
+});
+
+test('invitar: si solo envían los admins, un miembro común no puede y el ranking no se crea', async () => {
+    grupoServiceFalso.exigirMembresia = async () => ({ solo_admins_envian: true, mi_rol: 'miembro' });
+    rankingFalso.crearConInvitacion = async () => { throw new Error('no debe crear'); };
+    await rechazaConEstado(servicio.invitar('auth', 'P1', 'G1'), 'Solo los admins pueden invitar al ranking', 403);
+});
+
+test('invitar: en un grupo de solo admins, un admin sí puede', async () => {
+    grupoServiceFalso.exigirMembresia = async () => ({ solo_admins_envian: true, mi_rol: 'admin' });
+    rankingFalso.crearConInvitacion = async () => { llamadas.push(['crear']); return true; };
+    rankingFalso.obtener = async () => null;
+    await servicio.invitar('auth', 'P1', 'G1');
+    assert.ok(llamadas.some(l => l[0] === 'crear'));
 });
 
 test('aceptar: sin ranking responde 404', async () => {

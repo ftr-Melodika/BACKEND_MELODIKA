@@ -34,12 +34,13 @@ class InvitacionAmistadRepository {
         }
     }
 
-    // Revoca el token activo y crea uno nuevo. Devuelve null si una regeneración simultánea ganó.
+    // Borra los tokens anteriores (revocados no sirven para nada) y crea uno nuevo.
+    // Devuelve null si una regeneración simultánea ganó.
     async reemplazar(perfilId, token) {
         try {
             return await enTransaccion(async (client) => {
                 await client.query(
-                    'UPDATE invitaciones_amistad SET activo = false WHERE perfil_id = $1 AND activo = true',
+                    'DELETE FROM invitaciones_amistad WHERE perfil_id = $1',
                     [perfilId]
                 );
                 const resultado = await client.query(INSERTAR_SI_NO_HAY_ACTIVA, [perfilId, token]);

@@ -68,6 +68,35 @@ test('POST completar lección con omitida:true -> omitir=true y mensaje "Lecció
     assert.deepEqual(llamada('completarLeccion').at(-1), { omitir: true });
 });
 
+test('POST omitir una lección que ya estaba hecha no dice que se completó; los campos no cambian', async () => {
+    const data = { xpGanada: 0, xpTotal: 40, cursoCompletado: false, omitida: false };
+    responder('completarLeccion', data);
+    const r = await app.pedir('POST', `/api/cursos/perfil/${P}/curso/${C}/lecciones/${L}/completar`, { body: { omitida: true } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { success: true, message: 'Ya habías completado esta lección.', data });
+});
+
+test('POST completar lección ya reclamada -> 400 con codigo LECCION_YA_COMPLETADA', async () => {
+    fallar('completarLeccion', Object.assign(new Error('Ya habías reclamado el XP de este ejercicio.'), { status: 400 }));
+    const r = await app.pedir('POST', `/api/cursos/perfil/${P}/curso/${C}/lecciones/${L}/completar`);
+    assert.equal(r.status, 400);
+    assert.deepEqual(r.json, {
+        success: false,
+        message: 'El progreso de este ejercicio ya fue registrado previamente.',
+        codigo: 'LECCION_YA_COMPLETADA',
+    });
+});
+
+test('POST completar en un curso bloqueado -> 403', async () => {
+    const rutas = [['completarLeccion', `curso/${C}/lecciones/${L}/completar`], ['completarCurso', `curso/${C}/completar`]];
+    for (const [metodo, ruta] of rutas) {
+        fallar(metodo, Object.assign(new Error('El curso todavía está bloqueado.'), { status: 403 }));
+        const r = await app.pedir('POST', `/api/cursos/perfil/${P}/${ruta}`);
+        assert.equal(r.status, 403);
+        assert.deepEqual(r.json, { success: false, message: 'Completá los cursos anteriores antes de hacer este.' });
+    }
+});
+
 test('POST completar lección con omitida inválida -> 400 del validador, sin llamar al service', async () => {
     const antes = servicio.completarLeccion.mock.callCount();
     const r = await app.pedir('POST', `/api/cursos/perfil/${P}/curso/${C}/lecciones/${L}/completar`, { body: { omitida: 'si' } });

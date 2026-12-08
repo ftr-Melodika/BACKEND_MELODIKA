@@ -20,21 +20,6 @@ const MENSAJE_RECUPERACION_PEDIDA = "Si hay una cuenta con ese email, te mandamo
 
 const MENSAJE_REENVIO_PEDIDO = "Si hay una cuenta sin confirmar con ese email, te mandamos otro correo. Revisá también el spam.";
 
-router.get("/", verificarToken,catchAsync(async (req, res) => {
-    /* #swagger.tags = ['Cuentas']
-       #swagger.summary = 'Ruta protegida de prueba' */
-    res.status(status.OK).json({
-        success: true,
-        message: "¡Entraste a la zona VIP protegida!",
-        data: {
-            user: {
-                id: req.user.id,
-                email: req.user.email
-            }
-        }
-    });
-}));
-
 // Los datos de la cuenta que ve el frontend (los mismos en el login y en /yo)
 const aCuentaPublica = (user) => ({
     id: user.id,
@@ -64,6 +49,7 @@ router.delete("/yo", verificarToken, catchAsync(async (req, res) => {
            content: { "application/json": { schema: { type: "object", properties: { password: { type: "string" } } } } }
        } */
     await cuentaService.eliminarCuenta(req.user, req.body?.password);
+    olvidarToken(req.accessToken);
 
     res.status(status.OK).json({
         success: true,
@@ -79,7 +65,7 @@ router.put("/yo/password", verificarToken, validarCambioPassword, catchAsync(asy
            required: true,
            content: { "application/json": { schema: { type: "object", properties: { passwordActual: { type: "string" }, passwordNueva: { type: "string" } } } } }
        } */
-    await cuentaService.cambiarPassword(req.user, req.body.passwordActual, req.body.passwordNueva);
+    await cuentaService.cambiarPassword(req.user, req.body.passwordActual, req.body.passwordNueva, req.accessToken);
 
     res.status(status.OK).json({
         success: true,
@@ -158,7 +144,7 @@ router.post("/email/confirmar", validarDatosConfirmarEmail, catchAsync(async (re
 
 router.post("/login", validarLogin,catchAsync(async (req, res) => {
     const cuentaIngresada = req.body;
-    const resultado = await cuentaService.login(cuentaIngresada.email, cuentaIngresada.password);
+    const { user, ...sesion } = await cuentaService.login(cuentaIngresada.email, cuentaIngresada.password);
 
     /* #swagger.tags = ['Cuentas']
        #swagger.summary = 'Iniciar sesión'
@@ -171,10 +157,8 @@ router.post("/login", validarLogin,catchAsync(async (req, res) => {
         success: true,
         message: "logueado correctamente",
         data: {
-            token: resultado.token,
-            refreshToken: resultado.refreshToken,
-            expiresAt: resultado.expiresAt,
-            cuenta: aCuentaPublica(resultado.user)
+            ...sesion,
+            cuenta: aCuentaPublica(user)
         }
     });
 }));
@@ -188,16 +172,12 @@ router.post("/refresh", validarRefreshToken, catchAsync(async (req, res) => {
        } */
     const { refreshToken } = req.body;
 
-    const resultado = await cuentaService.refrescarSesion(refreshToken.trim());
+    const sesion = await cuentaService.refrescarSesion(refreshToken.trim());
 
     res.status(status.OK).json({
         success: true,
         message: "sesión renovada",
-        data: {
-            token: resultado.token,
-            refreshToken: resultado.refreshToken,
-            expiresAt: resultado.expiresAt,
-        }
+        data: sesion
     });
 }));
 
@@ -225,9 +205,7 @@ router.post("/logout", validarDatosLogout, catchAsync(async (req, res) => {
 
 router.post("/registrar", validarRegistro, catchAsync(async (req, res) => {
     const datosRegistro = req.body;
-    const resultado = await cuentaService.registrar(datosRegistro);
-    const usuarioSupabase = resultado.user;
-    const cuentaCreada = resultado.cuenta;
+    const { user: usuarioSupabase } = await cuentaService.registrar(datosRegistro);
 
     /* #swagger.tags = ['Cuentas']
        #swagger.summary = 'Registrar nueva cuenta'
@@ -243,8 +221,7 @@ router.post("/registrar", validarRegistro, catchAsync(async (req, res) => {
             usuario: {
                 id: usuarioSupabase.id,
                 email: usuarioSupabase.email,
-            },
-            cuenta: cuentaCreada
+            }
         }
     });
 }));

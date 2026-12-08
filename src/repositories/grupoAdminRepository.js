@@ -2,9 +2,33 @@
 import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
 import { retirarDeRanking } from './retiroRanking.js';
+import { bloquearGrupo } from './chatGrupo.js';
+import { MIEMBROS_ACTIVOS } from './miembrosActivos.js';
 import { ROL_ADMIN, ROL_MIEMBRO } from '../helpers/rolesGrupo.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
+
+const SQL_CAMBIAR_ROL = 'UPDATE chat_participantes SET rol = $3 WHERE chat_id = $1 AND perfil_id = $2';
+
+const SQL_ES_ADMIN = `SELECT 1 FROM chat_participantes WHERE chat_id = $1 AND perfil_id = $2 AND rol = '${ROL_ADMIN}'`;
+
+// Cuántos integrantes activos tiene el grupo y cuántos de los pedidos ($2) ya están
+const SQL_CUPO = `
+    SELECT COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE cp.perfil_id = ANY($2::uuid[]))::int AS ya_estan
+    FROM ${MIEMBROS_ACTIVOS}
+    WHERE cp.chat_id = $1
+`;
+
+// Para lo que puede dejar al grupo sin admins: con el grupo bloqueado (nadie sale ni cambia admins a
+// la vez) se vuelve a exigir que quien pide siga siendo admin. Devuelve false, sin tocar nada, si ya no lo es.
+const siSigueSiendoAdmin = (grupoId, adminId, operacion) => enTransaccion(async (client) => {
+    await bloquearGrupo(client, grupoId);
+    const admin = await client.query(SQL_ES_ADMIN, [grupoId, adminId]);
+    if (admin.rows.length === 0) return false;
+    await operacion(client);
+    return true;
+});
 
 class GrupoAdminRepository {
 
@@ -13,8 +37,7 @@ class GrupoAdminRepository {
         try {
             const resultado = await pool.query(
                 `SELECT cp.rol
-                 FROM chat_participantes cp
-                 JOIN perfiles p ON p.id = cp.perfil_id AND p.activo = true
+                 FROM ${MIEMBROS_ACTIVOS}
                  WHERE cp.chat_id = $1 AND cp.perfil_id = $2`,
                 [grupoId, perfilId]
             );
@@ -25,28 +48,28 @@ class GrupoAdminRepository {
     }
 
     async hacerAdmin(grupoId, perfilId) {
-        return this._cambiarRol(grupoId, perfilId, ROL_ADMIN);
-    }
-
-    async quitarAdmin(grupoId, perfilId) {
-        return this._cambiarRol(grupoId, perfilId, ROL_MIEMBRO);
-    }
-
-    async _cambiarRol(grupoId, perfilId, rol) {
         try {
-            await pool.query(
-                'UPDATE chat_participantes SET rol = $3 WHERE chat_id = $1 AND perfil_id = $2',
-                [grupoId, perfilId, rol]
-            );
+            await pool.query(SQL_CAMBIAR_ROL, [grupoId, perfilId, ROL_ADMIN]);
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);
         }
     }
 
-    // Lo saca del grupo y de su ranking, y deja anotado que no puede volver solo
-    async expulsar(grupoId, perfilId) {
+    // Devuelve false si quien pide dejó de ser admin
+    async quitarAdmin(grupoId, adminId, perfilId) {
         try {
-            await enTransaccion(async (client) => {
+            return await siSigueSiendoAdmin(grupoId, adminId, (client) =>
+                client.query(SQL_CAMBIAR_ROL, [grupoId, perfilId, ROL_MIEMBRO]));
+        } catch (error) {
+            manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);
+        }
+    }
+
+    // Lo saca del grupo y de su ranking, y deja anotado que no puede volver solo.
+    // Devuelve false si quien pide dejó de ser admin.
+    async expulsar(grupoId, adminId, perfilId) {
+        try {
+            return await siSigueSiendoAdmin(grupoId, adminId, async (client) => {
                 await client.query(
                     'DELETE FROM chat_participantes WHERE chat_id = $1 AND perfil_id = $2',
                     [grupoId, perfilId]
@@ -63,10 +86,17 @@ class GrupoAdminRepository {
         }
     }
 
-    // Suma integrantes (a quien ya está no le cambia el rol) y les levanta la expulsión
-    async agregarMiembros(grupoId, miembroIds) {
+    // Suma integrantes (a quien ya está no le cambia el rol) y les levanta la expulsión.
+    // Si con los nuevos se pasa de `maximo`, devuelve { lleno: true } sin tocar nada. El grupo se
+    // bloquea para que dos tandas a la vez no se pasen del tope.
+    async agregarMiembros(grupoId, miembroIds, maximo) {
         try {
-            await enTransaccion(async (client) => {
+            return await enTransaccion(async (client) => {
+                await bloquearGrupo(client, grupoId);
+                const cupo = (await client.query(SQL_CUPO, [grupoId, miembroIds])).rows[0];
+                const nuevos = miembroIds.length - cupo.ya_estan;
+                if (nuevos > 0 && cupo.total + nuevos > maximo) return { lleno: true };
+
                 await client.query(
                     'DELETE FROM chat_expulsados WHERE chat_id = $1 AND perfil_id = ANY($2::uuid[])',
                     [grupoId, miembroIds]
@@ -77,6 +107,7 @@ class GrupoAdminRepository {
                      ON CONFLICT (chat_id, perfil_id) DO NOTHING`,
                     [grupoId, miembroIds]
                 );
+                return { lleno: false };
             });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);

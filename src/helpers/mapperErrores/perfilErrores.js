@@ -1,6 +1,7 @@
 import status from "http-status-codes";
 import validadores from "../validadores.js";
 import { traducirErrorDB, traducirErrorAccesoPerfil } from "./erroresComunes.js";
+import { MENSAJES_ERROR_DB } from "../manejoErrores/mensajesErrorDB.js";
 
 // Códigos de Postgres propios de crear/actualizar perfiles
 const ERRORES_BD_PERFIL = {
@@ -32,17 +33,15 @@ export function mapPerfilError(error) {
     let mensajeUsuario;
 
     switch (error.message) {
-        case "Perfil no encontrado o no autorizado":
-            mensajeUsuario = "El perfil que intentas eliminar no existe o no tienes permisos para hacerlo.";
-            codigoEstado = status.NOT_FOUND;
-            break;
         case "Límite de perfiles alcanzado":
             mensajeUsuario = "Ya tenés el máximo de 4 perfiles permitidos.";
             codigoEstado = status.BAD_REQUEST;
             break;
-        case "Error al conectar con la base de datos":
-        case "Error al conectar con la base de datos para buscar perfiles":
-        case "No se pudo crear el perfil en la base de datos":
+        case MENSAJES_ERROR_DB.OBTENER_PERFIL_POR_ID:
+        case MENSAJES_ERROR_DB.BUSCAR_PERFILES:
+        case MENSAJES_ERROR_DB.CREAR_PERFIL:
+        case MENSAJES_ERROR_DB.ACTUALIZAR_PERFIL:
+        case MENSAJES_ERROR_DB.ELIMINAR_PERFIL:
             mensajeUsuario = "Hubo un problema al acceder a la base de datos. Intentá de nuevo más tarde.";
             codigoEstado = status.SERVICE_UNAVAILABLE;
             break;
@@ -54,9 +53,16 @@ export function mapPerfilError(error) {
             break;
         case "No se pudo completar la operación con los perfiles.":
         case "No se pudo procesar la racha.":
-        case "No se pudo guardar el mensaje.":
             mensajeUsuario = "Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde.";
             codigoEstado = status.INTERNAL_SERVER_ERROR;
+            break;
+        case "La foto de perfil no es válida":
+            mensajeUsuario = "La foto de perfil no es válida o es demasiado grande.";
+            codigoEstado = status.BAD_REQUEST;
+            break;
+        case "Límite de mensajes alcanzado":
+            mensajeUsuario = "Ya mandaste varios mensajes. Probá de nuevo en un rato.";
+            codigoEstado = status.TOO_MANY_REQUESTS;
             break;
         case "No se pudo enviar el mensaje. Probá de nuevo en unos minutos.":
             mensajeUsuario = error.message;

@@ -1,5 +1,6 @@
 import pg from 'pg';
 import dotenv from 'dotenv';
+import { SSL_SUPABASE } from './clienteScript.js';
 
 dotenv.config();
 
@@ -9,9 +10,8 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   // El modo sesión del pooler (puerto 5432) admite pocas conexiones y la base es compartida
   max: 5,
-  // El certificado del pooler de Supabase no lo firma una autoridad pública: la excepción
-  // se limita a esta conexión (igual que en migraciones y seeds) en vez de a todo el servidor
-  ssl: { rejectUnauthorized: false },
+  // Misma excepción de certificado que las migraciones y los seeds (ver clienteScript.js)
+  ssl: { ...SSL_SUPABASE },
 });
 
 // Sin este manejador, un corte en una conexión inactiva tumba todo el proceso

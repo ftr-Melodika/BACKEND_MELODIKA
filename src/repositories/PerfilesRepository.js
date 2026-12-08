@@ -1,6 +1,7 @@
 import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
 import { retirarDeRanking } from './retiroRanking.js';
+import { relevarAdministradores } from './relevoAdmin.js';
 import Perfil from '../entities/Perfiles.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
@@ -44,6 +45,13 @@ const SQL_INSERTAR_PERFIL = `
     RETURNING *;
 `;
 
+const SQL_BLOQUEAR_PERFIL_PROPIO =
+    'SELECT id FROM perfiles WHERE id = $1 AND cuenta_id = $2 AND activo = true FOR UPDATE';
+
+// Foto, género y país solo se borran si vienen en `quitar`; ausente, null o "" los dejan como están
+const asignarBorrable = (columna, borrar, posicion) =>
+    borrar ? `${columna} = $${posicion}` : `${columna} = COALESCE($${posicion}, ${columna})`;
+
 const valoresNuevoPerfil = (cuentaId, datosPerfil) => [
     cuentaId,
     datosPerfil.nombre,
@@ -71,16 +79,6 @@ class PerfilRepository {
         }
     }
     
-    // Inserta un nuevo perfil en la base de datos
-    async crearPerfil(cuentaId, datosPerfil) {
-        try {
-            const resultado = await pool.query(SQL_INSERTAR_PERFIL, valoresNuevoPerfil(cuentaId, datosPerfil));
-            return aPerfil(resultado.rows[0]);
-        } catch (error) {
-            manejarErrorDB(error, MENSAJES_ERROR_DB.CREAR_PERFIL);
-        }
-    }
-
     // Crea el perfil solo si hay lugar y el nombre no se repite, todo en una transacción.
     // Se bloquea la fila de la cuenta: dos pedidos simultáneos de la misma cuenta hacen fila
     // y el segundo ya ve al perfil recién creado por el primero.
@@ -147,21 +145,24 @@ class PerfilRepository {
         }
     }
 
-    // Realiza un borrado lógico del perfil. Los rankings que creó pasan a otra persona.
+    // Realiza un borrado lógico del perfil. Los grupos que administraba solo él y los rankings
+    // que creó pasan a otra persona.
     async eliminarPerfil(perfilId, cuentaId) {
         try {
             const query = `
                 UPDATE perfiles
                 SET activo = false
-                WHERE id = $1 AND cuenta_id = $2 AND activo = true
-                RETURNING id;
+                WHERE id = $1 AND cuenta_id = $2 AND activo = true;
             `;
 
             return await enTransaccion(async (client) => {
-                const resultado = await client.query(query, [perfilId, cuentaId]);
+                // Si no hay fila, el perfil no existe, ya estaba borrado o es de otra cuenta.
+                const propio = await client.query(SQL_BLOQUEAR_PERFIL_PROPIO, [perfilId, cuentaId]);
+                if (propio.rows.length === 0) return false;
 
-                // Si rowCount es 0, el perfil no existía, ya estaba borrado o es de otra cuenta.
-                if (resultado.rowCount === 0) return false;
+                // El relevo de administradores va antes de la baja
+                await relevarAdministradores(client, [perfilId]);
+                await client.query(query, [perfilId, cuentaId]);
 
                 const creados = await client.query(
                     'SELECT chat_id FROM grupo_rankings WHERE creador_id = $1 ORDER BY chat_id',
@@ -184,14 +185,16 @@ class PerfilRepository {
             // es_zurdo, igual: solo entra si lo mandaron ($8 o $9 según haya o no privacidad)
             const cambiaZurdo = datosPerfil.esZurdo !== undefined;
             const posZurdo = cambiaPrivacidad ? 9 : 8;
+            const quitar = new Set(datosPerfil.quitar);
+            const valorDe = (campo) => (quitar.has(campo) ? null : datosPerfil[campo] || null);
             const query = `
                 UPDATE perfiles
                 SET
                     nombre = COALESCE($1, nombre),
-                    avatar_url = COALESCE($2, avatar_url),
-                    pais = COALESCE($3, pais),
+                    ${asignarBorrable('avatar_url', quitar.has('avatarUrl'), 2)},
+                    ${asignarBorrable('pais', quitar.has('pais'), 3)},
                     fecha_nacimiento = COALESCE($4, fecha_nacimiento),
-                    genero = COALESCE($5, genero),
+                    ${asignarBorrable('genero', quitar.has('genero'), 5)},
                     ${cambiaPrivacidad ? 'es_publico = $8,' : ''}
                     ${cambiaZurdo ? `es_zurdo = $${posZurdo},` : ''}
                     updated_at = NOW()
@@ -201,10 +204,10 @@ class PerfilRepository {
 
             const values = [
                 datosPerfil.nombre || null,
-                datosPerfil.avatarUrl || null,
-                datosPerfil.pais || null,
+                valorDe('avatarUrl'),
+                valorDe('pais'),
                 datosPerfil.fecha_nacimiento || null,
-                datosPerfil.genero || null,
+                valorDe('genero'),
                 perfilId,
                 cuentaId
             ];
@@ -224,7 +227,31 @@ class PerfilRepository {
         }
     }
 
-    // Busca un perfil específico por su ID sin importar su estado
+    // Perfil por ID (cualquier estado) sin calcular la racha: es lo que alcanza para controlar el acceso.
+    // Su campo racha es el guardado, que puede estar vencido: para mostrarla, obtenerRacha.
+    async obtenerParaAcceso(perfilId) {
+        try {
+            const resultado = await pool.query('SELECT * FROM perfiles WHERE id = $1', [perfilId]);
+            return resultado.rows.length === 0 ? null : aPerfil(resultado.rows[0]);
+        } catch (error) {
+            manejarErrorDB(error, MENSAJES_ERROR_DB.OBTENER_PERFIL_POR_ID);
+        }
+    }
+
+    // Racha vigente de un perfil (0 si no existe)
+    async obtenerRacha(perfilId) {
+        try {
+            const resultado = await pool.query(
+                `SELECT ${SQL_RACHA_VIGENTE} AS racha_vigente FROM perfiles p WHERE p.id = $1`,
+                [perfilId]
+            );
+            return resultado.rows[0]?.racha_vigente ?? 0;
+        } catch (error) {
+            manejarErrorDB(error, MENSAJES_ERROR_DB.OBTENER_PERFIL_POR_ID);
+        }
+    }
+
+    // Busca un perfil específico por su ID sin importar su estado, con la racha vigente
     async obtenerPorId(perfilId) {
         try {
             const query = `SELECT p.*, ${SQL_RACHA_VIGENTE} AS racha_vigente

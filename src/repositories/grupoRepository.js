@@ -1,16 +1,16 @@
 import { pool } from '../database/db.js';
 import { enTransaccion } from '../database/enTransaccion.js';
 import { retirarDeRanking } from './retiroRanking.js';
+import { bloquearGrupo, insertarMensaje } from './chatGrupo.js';
+import { MIEMBROS_ACTIVOS } from './miembrosActivos.js';
 import { ROL_ADMIN, ROL_MIEMBRO } from '../helpers/rolesGrupo.js';
 import { manejarErrorDB } from '../helpers/manejoErrores/manejarErrorDB.js';
 import { MENSAJES_ERROR_DB } from '../helpers/manejoErrores/mensajesErrorDB.js';
 
-// Los perfiles dados de baja siguen en chat_participantes, pero no cuentan como miembros
 const TOTAL_MIEMBROS = `(
     SELECT COUNT(*)::int
-    FROM chat_participantes cp
-    JOIN perfiles p ON p.id = cp.perfil_id
-    WHERE cp.chat_id = c.id AND p.activo = true
+    FROM ${MIEMBROS_ACTIVOS}
+    WHERE cp.chat_id = c.id
 )`;
 
 // Escapa los comodines de ILIKE para que el texto buscado se tome literal
@@ -23,8 +23,7 @@ const COINCIDE_BUSQUEDA = `(
     OR c.nombre ILIKE $2 ESCAPE '\\'
     OR EXISTS (
         SELECT 1
-        FROM chat_participantes cp
-        JOIN perfiles p ON p.id = cp.perfil_id AND p.activo = true
+        FROM ${MIEMBROS_ACTIVOS}
         WHERE cp.chat_id = c.id AND cp.perfil_id <> $1
           AND (p.nombre ILIKE $2 ESCAPE '\\' OR p.username ILIKE $2 ESCAPE '\\')
     )
@@ -35,8 +34,7 @@ const COINCIDE_BUSQUEDA = `(
 const SOLO_ADMINS_ENVIAN = `(
     c.solo_admins_envian AND EXISTS (
         SELECT 1
-        FROM chat_participantes cp
-        JOIN perfiles p ON p.id = cp.perfil_id AND p.activo = true
+        FROM ${MIEMBROS_ACTIVOS}
         WHERE cp.chat_id = c.id AND cp.rol = '${ROL_ADMIN}'
     )
 )`;
@@ -45,13 +43,11 @@ const SOLO_ADMINS_ENVIAN = `(
 const ES_UNICO_ADMIN = `
     SELECT yo.rol = '${ROL_ADMIN}'
         AND NOT EXISTS (
-            SELECT 1 FROM chat_participantes cp
-            JOIN perfiles p ON p.id = cp.perfil_id AND p.activo = true
+            SELECT 1 FROM ${MIEMBROS_ACTIVOS}
             WHERE cp.chat_id = $1 AND cp.perfil_id <> $2 AND cp.rol = '${ROL_ADMIN}'
         )
         AND EXISTS (
-            SELECT 1 FROM chat_participantes cp
-            JOIN perfiles p ON p.id = cp.perfil_id AND p.activo = true
+            SELECT 1 FROM ${MIEMBROS_ACTIVOS}
             WHERE cp.chat_id = $1 AND cp.perfil_id <> $2
         ) AS es_unico_admin
     FROM chat_participantes yo
@@ -148,9 +144,8 @@ class GrupoRepository {
         try {
             const resultado = await pool.query(
                 `SELECT p.id, p.nombre, p.username, cp.rol
-                 FROM chat_participantes cp
-                 JOIN perfiles p ON p.id = cp.perfil_id
-                 WHERE cp.chat_id = $1 AND p.activo = true
+                 FROM ${MIEMBROS_ACTIVOS}
+                 WHERE cp.chat_id = $1
                  ORDER BY p.nombre ASC, p.id ASC`,
                 [grupoId]
             );
@@ -175,11 +170,11 @@ class GrupoRepository {
 
     // Salir del grupo también saca del ranking del grupo (con traspaso o borrado si hace falta).
     // El único admin no puede irse si quedan integrantes: devuelve { unicoAdmin: true } sin tocar nada.
-    // Se bloquea la fila del grupo: si dos admins salen a la vez, el segundo ya ve que quedó solo.
+    // Se bloquea el grupo: si dos admins salen a la vez, el segundo ya ve que quedó solo.
     async quitarMiembro(grupoId, perfilId) {
         try {
             return await enTransaccion(async (client) => {
-                await client.query('SELECT id FROM chats WHERE id = $1 FOR UPDATE', [grupoId]);
+                await bloquearGrupo(client, grupoId);
                 const revision = await client.query(ES_UNICO_ADMIN, [grupoId, perfilId]);
                 if (revision.rows[0]?.es_unico_admin) return { unicoAdmin: true };
 
@@ -229,22 +224,37 @@ class GrupoRepository {
         }
     }
 
-    // Más antiguos primero, posteriores a un mensaje
+    // Posteriores a un mensaje (más antiguos primero) y si hay anteriores a él, en una sola consulta:
+    // la app la repite cada pocos segundos. Devuelve null si el mensaje de referencia no es de este chat.
     async listarMensajesPosteriores(grupoId, limite, despuesDeId) {
         try {
             const resultado = await pool.query(
-                `SELECT ${CAMPOS_MENSAJE}
-                 FROM mensajes m
-                 LEFT JOIN perfiles p ON p.id = m.remitente_id
-                 WHERE m.chat_id = $1
-                   AND (m.created_at, m.id) > (
-                       SELECT cursor.created_at, cursor.id FROM mensajes cursor WHERE cursor.id = $3
-                   )
-                 ORDER BY m.created_at ASC, m.id ASC
-                 LIMIT $2`,
+                `WITH referencia AS (
+                     SELECT created_at, id FROM mensajes WHERE id = $3 AND chat_id = $1
+                 )
+                 SELECT nuevos.*,
+                        EXISTS (
+                            SELECT 1 FROM mensajes a
+                            WHERE a.chat_id = $1 AND (a.created_at, a.id) < (r.created_at, r.id)
+                        ) AS hay_anteriores
+                 FROM referencia r
+                 LEFT JOIN LATERAL (
+                     SELECT ${CAMPOS_MENSAJE}
+                     FROM mensajes m
+                     LEFT JOIN perfiles p ON p.id = m.remitente_id
+                     WHERE m.chat_id = $1 AND (m.created_at, m.id) > (r.created_at, r.id)
+                     ORDER BY m.created_at ASC, m.id ASC
+                     LIMIT $2
+                 ) nuevos ON true
+                 ORDER BY nuevos.created_at ASC, nuevos.id ASC`,
                 [grupoId, limite, despuesDeId]
             );
-            return resultado.rows;
+            if (resultado.rows.length === 0) return null;
+            // Sin mensajes nuevos queda una fila con las columnas del mensaje en null
+            return {
+                filas: resultado.rows.filter(fila => fila.id !== null),
+                hayAnteriores: resultado.rows[0].hay_anteriores,
+            };
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);
         }
@@ -252,13 +262,7 @@ class GrupoRepository {
 
     async crearMensaje(grupoId, remitenteId, contenido) {
         try {
-            const resultado = await pool.query(
-                `INSERT INTO mensajes (chat_id, remitente_id, contenido)
-                 VALUES ($1, $2, $3)
-                 RETURNING id, tipo, contenido, created_at, remitente_id`,
-                [grupoId, remitenteId, contenido]
-            );
-            return resultado.rows[0];
+            return await insertarMensaje(pool, { grupoId, remitenteId, contenido });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.GESTIONAR_GRUPOS);
         }

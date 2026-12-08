@@ -50,11 +50,11 @@ describe('InvitacionAmistadRepository.crear', () => {
 });
 
 describe('InvitacionAmistadRepository.reemplazar', () => {
-    test('transacción: BEGIN, desactiva el activo, inserta el nuevo, COMMIT y libera', async () => {
+    test('transacción: BEGIN, borra los tokens anteriores, inserta el nuevo, COMMIT y libera', async () => {
         pool.responder(/INSERT INTO invitaciones_amistad/, { rows: [{ token: 'nuevo' }] });
         assert.equal(await repo.reemplazar('p1', 'nuevo'), 'nuevo');
-        assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'INSERT', 'COMMIT']);
-        assert.match(pool.llamadas[1].sql, /SET activo = false/);
+        assert.deepEqual(verbos(), ['BEGIN', 'DELETE', 'INSERT', 'COMMIT']);
+        assert.match(pool.llamadas[1].sql, /DELETE FROM invitaciones_amistad WHERE perfil_id = \$1$/);
         assert.deepEqual(pool.llamadas[1].params, ['p1']);
         assert.deepEqual(pool.llamadas[2].params, ['p1', 'nuevo']);
         assert.equal(liberados, 1);
@@ -92,7 +92,7 @@ describe('InvitacionAmistadRepository.obtenerPerfilPorToken', () => {
 
 describe('InvitacionAmistadRepository.reemplazar: si falla el ROLLBACK', () => {
     test('se propaga el error original traducido, no el del ROLLBACK', async () => {
-        pool.responder(/UPDATE invitaciones_amistad/, errorBD('08006'));
+        pool.responder(/DELETE FROM invitaciones_amistad/, errorBD('08006'));
         pool.responder(/^ROLLBACK/, errorBD('57P01'));
         await assert.rejects(() => repo.reemplazar('p1', 't'), { message: MSG });
         assert.equal(liberados, 1);

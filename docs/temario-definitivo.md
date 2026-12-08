@@ -59,7 +59,12 @@ El contenido que usa la app vive en [`cursosGuitarra.js`](../src/database/seeds/
 
 **Cuidado con el progreso de los alumnos**
 
-La app reconoce cada lección por su nombre, que se arma solo: `<curso>.<n> · <título>`. Cambiar un título, mover o sacar una lección cambia nombres, y al cargar los cursos se pierde el progreso de esas lecciones. Hoy `armarCursos` deja `nombresAnteriores` vacío en todas: antes de renombrar sin perder progreso hay que cambiar eso. Probar siempre primero con `npm run seed:cursos -- --simular`.
+- Toda lección nueva lleva una **clave** fija (`conClave('acorde-mi-menor', …)`): palabras en minúscula separadas por guiones, sin número de orden y sin repetir.
+- **La clave no se cambia nunca**, aunque la clase se renombre, se mueva o se renumere. Es lo que guarda el progreso. El nombre `<curso>.<n> · <título>` se arma solo y puede cambiar sin problema.
+- Sacar una lección borra su progreso: el seed se niega si algún alumno la hizo, salvo con `--forzar`.
+- Antes del primer `npm run seed:cursos` con claves hay que correr `npm run migrar -- 018_ejercicios_clave.sql`. Esa primera carga empareja por nombre: no renombrar lecciones hasta haberla hecho.
+- Probar siempre primero con `npm run seed:cursos -- --simular`.
+- Para sacar una canción: primero sacarla de las clases y correr `seed:cursos`, después sacarla de `canciones.js` y correr `seed:canciones`.
 
 ## Reorganización del arranque (3 de diciembre de 2026)
 

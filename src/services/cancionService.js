@@ -1,6 +1,7 @@
 import status from "http-status-codes";
 import CancionRepository from "../repositories/cancionRepository.js";
 import perfilService from "./perfilService.js";
+import { errorConEstado } from "../helpers/errorConEstado.js";
 
 const cancionRepository = new CancionRepository();
 
@@ -12,11 +13,7 @@ class CancionService {
 
     async obtenerCancion(id) {
         const cancion = await cancionRepository.obtenerCancionPorId(id);
-        if (!cancion) {
-            const error = new Error("Canción no encontrada.");
-            error.status = status.NOT_FOUND;
-            throw error;
-        }
+        if (!cancion) throw errorConEstado("Canción no encontrada.", status.NOT_FOUND);
         return cancion;
     }
 

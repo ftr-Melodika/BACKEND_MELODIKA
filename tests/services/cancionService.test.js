@@ -7,6 +7,7 @@ class CancionRepositoryFalso {
     obtenerCancionPorId(...a) { return repo.obtenerCancionPorId(...a); }
 }
 mock.module(new URL('../../src/repositories/cancionRepository.js', import.meta.url).href, { defaultExport: CancionRepositoryFalso });
+mock.module(new URL('../../src/database/db.js', import.meta.url).href, { namedExports: { pool: {} } });
 const CancionService = (await import('../../src/services/cancionService.js')).default;
 const servicio = new CancionService();
 

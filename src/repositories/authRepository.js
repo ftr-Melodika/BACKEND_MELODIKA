@@ -1,6 +1,6 @@
-import { supabase, crearClienteAuth } from '../database/supabase.js';
+import { crearClienteAuth } from '../database/supabase.js';
 
-// Cliente solo para login/refresh (ver database/supabase.js)
+// Cliente para login y pedidos de correo (ver database/supabase.js)
 const authClient = crearClienteAuth();
 
 // Supabase exige un valor de refresh token para armar la sesión, aunque el access token siga vigente
@@ -18,8 +18,15 @@ class AuthRepository {
         return cliente.auth.signInWithPassword({ email, password });
     }
 
+    // Un cliente por pedido: en uno compartido, dos refresh a la vez comparten el resultado y
+    // el segundo usuario recibiría la sesión del primero
     refrescarSesion(refreshToken) {
-        return authClient.auth.refreshSession({ refresh_token: refreshToken });
+        return crearClienteAuth().auth.refreshSession({ refresh_token: refreshToken });
+    }
+
+    // Deja al cliente actuando con la sesión del access token (la del pedido de la app)
+    usarSesion(cliente, accessToken, refreshToken) {
+        return cliente.auth.setSession({ access_token: accessToken, refresh_token: refreshToken ?? REFRESH_TOKEN_NO_ENVIADO });
     }
 
     // Cierra la sesión del dispositivo: el refresh token de esa sesión deja de servir.
@@ -28,14 +35,15 @@ class AuthRepository {
     async cerrarSesion(accessToken, refreshToken) {
         const cliente = crearClienteAuth();
         const { error } = accessToken
-            ? await cliente.auth.setSession({ access_token: accessToken, refresh_token: refreshToken ?? REFRESH_TOKEN_NO_ENVIADO })
+            ? await this.usarSesion(cliente, accessToken, refreshToken)
             : await cliente.auth.refreshSession({ refresh_token: refreshToken });
         if (error) return { error };
         return cliente.auth.signOut({ scope: 'local' });
     }
 
+    // Con cliente propio: si Supabase devuelve una sesión al registrar, no queda en el cliente compartido
     registrar({ email, password, nombre, apellido, telefono }) {
-        return supabase.auth.signUp({
+        return crearClienteAuth().auth.signUp({
             email,
             password,
             options: {
@@ -76,6 +84,11 @@ class AuthRepository {
     // scope 'global' = todas las sesiones del usuario, en todos los dispositivos
     cerrarTodasLasSesiones(cliente) {
         return cliente.auth.signOut({ scope: 'global' });
+    }
+
+    // scope 'others' = todas menos la del access token (usa su permiso, no hace falta clave de administrador)
+    cerrarOtrasSesiones(accessToken) {
+        return crearClienteAuth().auth.admin.signOut(accessToken, 'others');
     }
 }
 

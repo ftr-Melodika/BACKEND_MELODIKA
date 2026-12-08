@@ -17,6 +17,12 @@ test('registro: datos válidos pasan', () => {
     assert.equal(ejecutar(validarRegistro, registroOk), 'next');
 });
 
+test('registro: nombre, apellido y teléfono llegan sin espacios en las puntas', () => {
+    const body = { ...registroOk, nombre: '  Ana ', apellido: ' Pérez  ', telefono: ' 1122334455 ' };
+    assert.equal(ejecutar(validarRegistro, body), 'next');
+    assert.deepEqual([body.nombre, body.apellido, body.telefono], ['Ana', 'Pérez', '1122334455']);
+});
+
 test('registro: falta un campo -> 400', () => {
     const r = ejecutar(validarRegistro, { ...registroOk, telefono: undefined });
     assert.equal(r.codigo, 400);

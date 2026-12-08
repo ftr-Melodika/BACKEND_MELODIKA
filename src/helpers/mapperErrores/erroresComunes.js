@@ -54,6 +54,9 @@ export function traducirErrorAccesoPerfil(mensaje) {
     return ERRORES_ACCESO_PERFIL[mensaje] ?? null;
 }
 
+// Lo lee la app para saber que la persona ya no está en el grupo: no cambiarlo
+const CODIGO_NO_SOS_MIEMBRO = "NO_SOS_MIEMBRO";
+
 // Errores que lanza grupoService al comprobar el grupo y la pertenencia, usado por grupos y rankings.
 const ERRORES_MEMBRESIA_GRUPO = {
     "Grupo no encontrado": {
@@ -62,11 +65,51 @@ const ERRORES_MEMBRESIA_GRUPO = {
     },
     "No sos miembro de este grupo": {
         codigoEstado: status.FORBIDDEN,
-        mensajeUsuario: "Tenés que unirte al grupo para ver y enviar mensajes."
+        mensajeUsuario: "No formás parte de este grupo.",
+        codigo: CODIGO_NO_SOS_MIEMBRO
     }
 };
 
-// Devuelve { codigoEstado, mensajeUsuario } o null si el mensaje no es de pertenencia al grupo.
+// Devuelve { codigoEstado, mensajeUsuario, codigo? } o null si el mensaje no es de pertenencia al grupo.
 export function traducirErrorMembresiaGrupo(mensaje) {
     return ERRORES_MEMBRESIA_GRUPO[mensaje] ?? null;
+}
+
+// 23503: se apunta a una fila que ya no existe
+const CODIGO_FILA_INEXISTENTE = "23503";
+const MENSAJE_ERROR_INTERNO = "Hubo un error interno en el servidor";
+
+// Falló la base al procesar algo: es el texto que lanzan los repositories de amistades, grupos y rankings
+export const ERROR_AL_PROCESAR = {
+    codigoEstado: status.INTERNAL_SERVER_ERROR,
+    mensajeUsuario: "Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde."
+};
+
+// Armazón de los mappers de amistades, grupos y rankings.
+// `casos`: texto lanzado -> { codigoEstado, mensajeUsuario }. `traductores`: traducciones compartidas
+// extra (reciben el texto y devuelven la respuesta o null).
+export function crearMapperModulo({ casos, mensajeFilaInexistente, mensajeGenerico, traductores = [] }) {
+    const traductoresDeTexto = [traducirErrorAccesoPerfil, ...traductores];
+
+    return (error) => {
+        if (validadores.obtenerCodigoDb(error) === CODIGO_FILA_INEXISTENTE) {
+            return { codigoEstado: status.BAD_REQUEST, mensajeUsuario: mensajeFilaInexistente };
+        }
+
+        const errorBD = traducirErrorDB(error);
+        if (errorBD) return errorBD;
+
+        for (const traducir of traductoresDeTexto) {
+            const traducido = traducir(error.message);
+            if (traducido) return traducido;
+        }
+
+        if (Object.hasOwn(casos, error.message)) return casos[error.message];
+
+        const codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;
+        return {
+            codigoEstado,
+            mensajeUsuario: codigoEstado >= 500 ? MENSAJE_ERROR_INTERNO : mensajeGenerico,
+        };
+    };
 }

@@ -8,6 +8,9 @@ const mail = { enviados: [] };
 const reset = () => {
     Object.assign(perfiles, {
         obtenerPorId: async () => null,
+        // Por defecto las dos consultas ven el mismo perfil
+        obtenerParaAcceso: (...a) => perfiles.obtenerPorId(...a),
+        obtenerRacha: async () => 0,
         obtenerPorCuentaId: async () => [],
         crearSiHayLugar: async (cuentaId, datos) => ({ perfil: { id: 1, cuentaId, ...datos } }),
         obtenerActivoPorUsername: async () => null,
@@ -22,6 +25,8 @@ reset();
 
 class PerfilRepositoryFalso {
     obtenerPorId(...a) { return perfiles.obtenerPorId(...a); }
+    obtenerParaAcceso(...a) { return perfiles.obtenerParaAcceso(...a); }
+    obtenerRacha(...a) { return perfiles.obtenerRacha(...a); }
     obtenerPorCuentaId(...a) { return perfiles.obtenerPorCuentaId(...a); }
     crearSiHayLugar(...a) { return perfiles.crearSiHayLugar(...a); }
     obtenerActivoPorUsername(...a) { return perfiles.obtenerActivoPorUsername(...a); }
@@ -39,7 +44,12 @@ mock.module(url('../../src/repositories/PerfilesRepository.js'), {
 });
 mock.module(url('../../src/repositories/cuentaRepository.js'), { defaultExport: CuentaRepositoryFalso });
 mock.module(url('../../src/helpers/enviarMail.js'), {
-    namedExports: { enviarMail: async (datos) => { mail.enviados.push(datos); } },
+    namedExports: {
+        enviarMail: async (datos) => {
+            if (mail.fallar) throw new Error('SMTP caído');
+            mail.enviados.push(datos);
+        },
+    },
 });
 
 const servicio = (await import('../../src/services/perfilService.js')).default;
@@ -92,6 +102,29 @@ test('validarAccesoPerfil acepta un perfil sin campo activo definido', async () 
     perfiles.obtenerPorId = async () => ({ id: 5, cuentaId: 10 });
     const r = await servicio.validarAccesoPerfil(authId, 5);
     assert.equal(r.perfilExistente.id, 5);
+});
+
+test('validarAccesoPerfil usa la consulta liviana y obtenerPerfil la completa (con la racha vigente)', async () => {
+    const authId = conCuenta();
+    perfiles.obtenerParaAcceso = async () => ({ id: 5, cuentaId: 10, racha: 9 });
+    perfiles.obtenerPorId = async () => ({ id: 5, cuentaId: 10, racha: 0 });
+    assert.equal((await servicio.validarAccesoPerfil(authId, 5)).perfilExistente.racha, 9);
+    assert.equal((await servicio.obtenerPerfil(authId, 5)).racha, 0);
+});
+
+test('obtenerRacha devuelve el número del repositorio', async () => {
+    perfiles.obtenerRacha = async (id) => (id === 5 ? 4 : 0);
+    assert.equal(await servicio.obtenerRacha(5), 4);
+});
+
+test('olvidarCuenta hace que la cuenta se vuelva a consultar', async () => {
+    let consultas = 0;
+    cuentas.encontrarPorAuthId = async () => { consultas++; return CUENTA; };
+    const authId = nuevoAuthId();
+    await servicio._obtenerCuentaValidada(authId);
+    servicio.olvidarCuenta(authId);
+    await servicio._obtenerCuentaValidada(authId);
+    assert.equal(consultas, 2);
 });
 
 // ---------- caché ----------
@@ -194,6 +227,65 @@ test('actualizarPerfil delega con perfilId, cuentaId y datos', async () => {
     perfiles.actualizarPerfil = async (...a) => { args = a; return { ok: 1 }; };
     assert.deepEqual(await servicio.actualizarPerfil(authId, 5, { nombre: 'Z' }), { ok: 1 });
     assert.deepEqual(args, [5, 10, { nombre: 'Z' }]);
+});
+
+// ---------- foto de perfil al editar ----------
+const FOTO_OK = 'data:image/jpeg;base64,AAAA';
+const conFotoGuardada = (avatarUrl) => {
+    perfiles.obtenerPorId = async () => ({ id: 5, cuentaId: 10, avatarUrl });
+    return conCuenta();
+};
+
+test('actualizarPerfil acepta foto nueva JPEG/PNG, quitarla o reenviar la guardada', async () => {
+    const authId = conFotoGuardada('https://vieja.test/a.png');
+    for (const avatarUrl of [undefined, null, '', FOTO_OK, 'data:image/png;base64,BBBB', 'https://vieja.test/a.png']) {
+        await servicio.actualizarPerfil(authId, 5, { avatarUrl });
+    }
+});
+
+test('actualizarPerfil rechaza con 400 una foto distinta que no sea válida, sin guardar', async () => {
+    const authId = conFotoGuardada('https://vieja.test/a.png');
+    let guardado = false;
+    perfiles.actualizarPerfil = async () => { guardado = true; };
+    const malas = ['https://otra.test/a.png', 'javascript:alert(1)', 'data:image/gif;base64,AAAA',
+        `data:image/jpeg;base64,${'A'.repeat(200_000)}`];
+    for (const avatarUrl of malas) {
+        await assert.rejects(() => servicio.actualizarPerfil(authId, 5, { avatarUrl }),
+            { status: 400, message: 'La foto de perfil no es válida' });
+    }
+    assert.equal(guardado, false);
+});
+
+// ---------- límite de mensajes ----------
+// Una cuenta distinta por prueba: el cupo es por cuenta y vive en el módulo
+let siguienteCuenta = 100;
+const cuentaNueva = () => {
+    const id = ++siguienteCuenta;
+    const authId = nuevoAuthId();
+    cuentas.encontrarPorAuthId = async () => ({ id });
+    perfiles.obtenerPorId = async (perfilId) => ({ id: perfilId, cuentaId: id, nombre: 'Ana' });
+    return authId;
+};
+const enviar = (authId, perfilId = 5) => servicio.registrarMensaje(authId, perfilId, 'contacto', { mensaje: 'Hola' });
+
+test('registrarMensaje: 5 por hora por cuenta, sin multiplicarse por perfil; pasada la hora vuelve', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 0 });
+    const authId = cuentaNueva();
+    for (let i = 0; i < 5; i++) await enviar(authId, i % 2);
+    await assert.rejects(() => enviar(authId, 3), { status: 429, message: 'Límite de mensajes alcanzado' });
+    assert.equal(mail.enviados.length, 5);
+    t.mock.timers.setTime(60 * 60 * 1000);
+    await enviar(authId);
+    assert.equal(mail.enviados.length, 6);
+});
+
+test('registrarMensaje: un envío que falla no gasta cupo', async () => {
+    const authId = cuentaNueva();
+    mail.fallar = true;
+    for (let i = 0; i < 7; i++) await assert.rejects(() => enviar(authId), { message: 'SMTP caído' });
+    mail.fallar = false;
+    for (let i = 0; i < 5; i++) await enviar(authId);
+    await assert.rejects(() => enviar(authId), { status: 429 });
 });
 
 // ---------- chequearRacha ----------

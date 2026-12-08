@@ -2,9 +2,11 @@ import GrupoRepository from '../repositories/grupoRepository.js';
 import amistadService from './amistadService.js';
 import perfilService from './perfilService.js';
 import { mismoPerfil } from '../helpers/relacionAmistad.js';
-import { ROL_ADMIN } from '../helpers/rolesGrupo.js';
+import { ROL_ADMIN, puedePublicarEnGrupo } from '../helpers/rolesGrupo.js';
 
 const grupoRepository = new GrupoRepository();
+
+const MENSAJE_NO_ENCONTRADO = "Mensaje no encontrado";
 
 // Los campos se copian uno por uno: acá no viaja avatarUrl (hay fotos de más de 100 KB y el
 // chat se consulta cada pocos segundos) ni cuentaId, fecha de nacimiento o género.
@@ -41,12 +43,12 @@ class GrupoService {
 
     async _exigirMensaje(grupoId, mensajeId) {
         if (!await grupoRepository.existeMensaje(grupoId, mensajeId)) {
-            throw new Error("Mensaje no encontrado");
+            throw new Error(MENSAJE_NO_ENCONTRADO);
         }
     }
 
-    // Quien no es miembro no ve nada del grupo
-    async _armarDetalle(grupoId, perfilId) {
+    // Quien no es miembro no ve nada del grupo. También la usa grupoAdminService, que ya validó el perfil.
+    async armarDetalle(grupoId, perfilId) {
         const grupo = await this.exigirMembresia(grupoId, perfilId);
         const miembros = await grupoRepository.listarMiembros(grupoId);
         const esAdmin = miembros.some(m => mismoPerfil(m.id, perfilId) && m.rol === ROL_ADMIN);
@@ -105,17 +107,17 @@ class GrupoService {
         await perfilService.validarAccesoPerfil(authId, perfilId);
         await this.exigirQueSeanAmigos(perfilId, miembroIds);
         const grupoId = await grupoRepository.crear(perfilId, nombre, descripcion, miembroIds);
-        return this._armarDetalle(grupoId, perfilId);
+        return this.armarDetalle(grupoId, perfilId);
     }
 
     async obtenerGrupo(authId, perfilId, grupoId) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
-        return this._armarDetalle(grupoId, perfilId);
+        return this.armarDetalle(grupoId, perfilId);
     }
 
     async salir(authId, perfilId, grupoId) {
         await perfilService.validarAccesoPerfil(authId, perfilId);
-        await this._obtenerGrupo(grupoId, perfilId);
+        await this.exigirMembresia(grupoId, perfilId);
         const { unicoAdmin } = await grupoRepository.quitarMiembro(grupoId, perfilId);
         if (unicoAdmin) {
             throw new Error("Sos el único admin del grupo");
@@ -128,14 +130,13 @@ class GrupoService {
         await this.exigirMembresia(grupoId, perfilId);
 
         if (despues) {
-            await this._exigirMensaje(grupoId, despues);
-            const [filas, anteriores] = await Promise.all([
-                grupoRepository.listarMensajesPosteriores(grupoId, limite, despues),
-                grupoRepository.listarMensajesRecientes(grupoId, 1, despues),
-            ]);
+            const posteriores = await grupoRepository.listarMensajesPosteriores(grupoId, limite, despues);
+            if (!posteriores) {
+                throw new Error(MENSAJE_NO_ENCONTRADO);
+            }
             return {
-                mensajes: filas.map(fila => aMensaje(fila, perfilId)),
-                hayMasAnteriores: anteriores.length > 0,
+                mensajes: posteriores.filas.map(fila => aMensaje(fila, perfilId)),
+                hayMasAnteriores: posteriores.hayAnteriores,
             };
         }
 
@@ -153,7 +154,7 @@ class GrupoService {
     async enviarMensaje(authId, perfilId, grupoId, contenido) {
         const { perfilExistente } = await perfilService.validarAccesoPerfil(authId, perfilId);
         const grupo = await this.exigirMembresia(grupoId, perfilId);
-        if (grupo.solo_admins_envian && grupo.mi_rol !== ROL_ADMIN) {
+        if (!puedePublicarEnGrupo(grupo)) {
             throw new Error("Solo los admins pueden enviar mensajes");
         }
 
