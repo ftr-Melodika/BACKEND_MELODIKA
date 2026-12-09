@@ -11,10 +11,19 @@ function ejecutar(middleware, body) {
     return resultado;
 }
 
-const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', apellido: 'Pérez', telefono: '1122334455' };
+const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', apellido: 'Pérez', telefono: '1122334455', fecha_nacimiento: '2000-01-31' };
 
-test('registro: datos válidos pasan', () => {
-    assert.equal(ejecutar(validarRegistro, registroOk), 'next');
+test('registro: datos válidos pasan y la fecha de nacimiento no sigue de largo (no se guarda)', () => {
+    const body = { ...registroOk };
+    assert.equal(ejecutar(validarRegistro, body), 'next');
+    assert.ok(!('fecha_nacimiento' in body));
+});
+
+test('registro: sin fecha, con fecha inválida o de menor de 13 años -> 400', () => {
+    assert.equal(ejecutar(validarRegistro, { ...registroOk, fecha_nacimiento: undefined }).message, 'Todos los campos son obligatorios.');
+    assert.equal(ejecutar(validarRegistro, { ...registroOk, fecha_nacimiento: '31/01/2000' }).message, 'Formato de fecha inválido (debe ser AAAA-MM-DD).');
+    assert.equal(ejecutar(validarRegistro, { ...registroOk, fecha_nacimiento: new Date().toISOString().slice(0, 10) }).message,
+        'Melodika es para personas de 13 años o más. No podés usar esta fecha de nacimiento.');
 });
 
 test('registro: nombre, apellido y teléfono llegan sin espacios en las puntas', () => {

@@ -1,5 +1,5 @@
 import validadores from '../../../compartido/validacion/validadores.js';
-import { rechazar, tieneNul, validarIdEnRuta, mensajeNombreInvalido } from '../../../compartido/validacion/comunes.js';
+import { rechazar, tieneNul, validarIdEnRuta, mensajeNombreInvalido, MENSAJE_FECHA_INVALIDA, mensajeMenorDeEdad } from '../../../compartido/validacion/comunes.js';
 import { esOfensivo, mensajeOfensivo } from '../../../compartido/validacion/filtroOfensivo.js';
 import { CAMPOS_QUITABLES } from '../helpers/camposQuitables.js';
 
@@ -20,7 +20,8 @@ const revisarEsZurdo = (esZurdo) =>
 // País, fecha y género son opcionales al crear y al editar; devuelve el texto del primer error o null
 const revisarCamposOpcionalesPerfil = ({ pais, fecha_nacimiento, genero }) => {
     if (pais && !validadores.esPaisValido(pais)) return 'El formato del país no es válido.';
-    if (fecha_nacimiento && !validadores.esFechaValida(fecha_nacimiento)) return 'Formato de fecha inválido (debe ser AAAA-MM-DD).';
+    if (fecha_nacimiento && !validadores.esFechaValida(fecha_nacimiento)) return MENSAJE_FECHA_INVALIDA;
+    if (fecha_nacimiento && !validadores.cumpleEdadMinima(fecha_nacimiento)) return mensajeMenorDeEdad(validadores.EDAD_MINIMA);
     if (genero && !validadores.esGeneroValido(genero)) return 'Género no válido.';
     return null;
 };
@@ -72,6 +73,11 @@ const validarDatosCrearPerfil = (req, res, next) => {
     const errorOpcionales = revisarCamposOpcionalesPerfil(req.body);
     if (errorOpcionales) {
         return rechazar(res, errorOpcionales);
+    }
+
+    // Sin fecha no se puede controlar la edad mínima: al crear es obligatoria
+    if (!req.body.fecha_nacimiento) {
+        return rechazar(res, 'La fecha de nacimiento es obligatoria.');
     }
 
     if (traeFoto(avatarUrl) && !validadores.esFotoPerfilValida(avatarUrl)) {

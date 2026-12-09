@@ -13,7 +13,7 @@ after(() => app.cerrar());
 
 const llamada = (metodo) => servicio[metodo].mock.calls.at(-1).arguments;
 const fallar = (metodo, error) => servicio[metodo].mock.mockImplementationOnce(async () => { throw error; });
-const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', apellido: 'Pérez', telefono: '1122334455' };
+const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', apellido: 'Pérez', telefono: '1122334455', fecha_nacimiento: '2000-01-31' };
 
 test('GET /yo: devuelve la cuenta pública con proveedor y tienePassword', async () => {
     const r = await app.pedir('GET', '/api/cuentas/yo');
@@ -167,7 +167,7 @@ test('POST /refresh: sin conexión con Supabase -> 503', async () => {
     assert.equal(r.json.message, 'No pudimos conectarnos. Probá de nuevo en un rato.');
 });
 
-test('POST /registrar: válido -> 201 con el usuario; el service recibe el body', async () => {
+test('POST /registrar: válido -> 201 con el usuario; el service recibe el body sin la fecha', async () => {
     servicio.registrar.mock.mockImplementationOnce(async () => ({ user: { id: 'u1', email: 'ana@correo.com', secreto: 'no' } }));
     const r = await app.pedir('POST', '/api/cuentas/registrar', { token: null, body: registroOk });
     assert.equal(r.status, 201);
@@ -175,7 +175,8 @@ test('POST /registrar: válido -> 201 con el usuario; el service recibe el body'
         success: true, message: '¡Usuario registrado con éxito!',
         data: { usuario: { id: 'u1', email: 'ana@correo.com' } },
     });
-    assert.deepEqual(llamada('registrar')[0], registroOk);
+    const { fecha_nacimiento, ...sinFecha } = registroOk;
+    assert.deepEqual(llamada('registrar')[0], sinFecha);
 });
 
 test('POST /registrar: datos incompletos -> 400 sin llamar al service', async () => {

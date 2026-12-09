@@ -55,7 +55,7 @@ test('un texto larguísimo no traba el filtro', () => {
 });
 
 test('se aplica en el chat, los grupos, los perfiles y los rankings', () => {
-    const perfil = { nombre: 'Ana Paz', username: 'anapaz' };
+    const perfil = { nombre: 'Ana Paz', username: 'anapaz', fecha_nacimiento: '2000-01-31' };
     const casos = [
         [validarDatosMensajeGrupo, { contenido: MAL }, 'Tu mensaje'],
         [validarDatosCrearGrupo, { nombre: MAL }, 'El nombre del grupo'],

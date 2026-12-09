@@ -2320,6 +2320,10 @@
           "telefono": {
             "type": "string",
             "example": "1123456789"
+          },
+          "fecha_nacimiento": {
+            "type": "string",
+            "example": "2005-11-18"
           }
         },
         "required": [
@@ -2327,7 +2331,8 @@
           "password",
           "nombre",
           "apellido",
-          "telefono"
+          "telefono",
+          "fecha_nacimiento"
         ]
       },
       "CrearPerfil": {
