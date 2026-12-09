@@ -169,7 +169,7 @@ test('acceso denegado al perfil -> 403 con el mensaje común', async () => {
     fallar(amistad, 'listarAmigos', new Error('Acceso denegado al perfil'));
     const r = await app.pedir('GET', `${base}/amigos`);
     assert.equal(r.status, 403);
-    assert.equal(r.json.message, 'No tienes permisos para modificar este perfil.');
+    assert.equal(r.json.message, 'No tenés permisos para modificar este perfil.');
 });
 
 test('ID de perfil inválido en la URL -> 400 en todas las rutas con :id', async () => {

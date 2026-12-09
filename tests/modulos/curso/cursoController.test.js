@@ -133,7 +133,7 @@ test('acceso denegado al perfil (lanzado por el service) -> 403 con el mensaje c
     fallar('listarCursos', new Error('Acceso denegado al perfil'));
     const r = await app.pedir('GET', `/api/cursos/perfil/${P}`);
     assert.equal(r.status, 403);
-    assert.equal(r.json.message, 'No tienes permisos para modificar este perfil.');
+    assert.equal(r.json.message, 'No tenés permisos para modificar este perfil.');
 });
 
 test('error de conexión (ECONNREFUSED) -> 503', async () => {

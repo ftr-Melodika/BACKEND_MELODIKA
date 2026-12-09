@@ -2,6 +2,12 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-09 · Mensajes de error en voseo
+
+Los dos únicos mensajes de error que todavía usaban "tú" ahora usan voseo. Se cambió solo el texto: los status y los códigos siguen iguales. No requiere migración ni cambios en el frontend, porque la app no compara estos textos.
+- "No tienes permisos para modificar este perfil." → "No tenés permisos para modificar este perfil." (403, `erroresComunes.js`)
+- "Ya tienes un perfil con este nombre. Elegí…" → "Ya tenés un perfil con este nombre. Elegí…" (409, `perfilErrores.js`)
+
 ## 2026-12-08 19:45 · Optimización del backend y unión con el trabajo por módulos
 
 **Resumen.** Se analizó todo el backend y se corrigieron errores, riesgos de pérdida de datos, lentitudes y código repetido. Ese trabajo partió de una copia anterior a la organización por módulos, así que al final se fusionó con `main`. Requiere las migraciones `020` y `021` (**ya aplicadas** en la base). La app necesita este backend publicado para "Quitar" foto, género y país.

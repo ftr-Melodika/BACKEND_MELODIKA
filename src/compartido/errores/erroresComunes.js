@@ -41,7 +41,7 @@ const ERRORES_ACCESO_PERFIL = {
     },
     "Acceso denegado al perfil": {
         codigoEstado: status.FORBIDDEN,
-        mensajeUsuario: "No tienes permisos para modificar este perfil."
+        mensajeUsuario: "No tenés permisos para modificar este perfil."
     },
     "El perfil se encuentra eliminado": {
         codigoEstado: status.BAD_REQUEST,

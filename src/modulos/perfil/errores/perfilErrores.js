@@ -16,7 +16,7 @@ const ERRORES_BD_PERFIL = {
 const INDICE_NOMBRE_UNICO = "perfiles_cuenta_nombre_unico";
 const NOMBRE_REPETIDO = {
     codigoEstado: status.CONFLICT,
-    mensajeUsuario: "Ya tienes un perfil con este nombre. Elegí otro nombre para tu nuevo perfil.",
+    mensajeUsuario: "Ya tenés un perfil con este nombre. Elegí otro nombre para tu nuevo perfil.",
 };
 
 export function mapPerfilError(error) {
