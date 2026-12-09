@@ -44,16 +44,12 @@ const validarDatosCrearPerfil = (req, res, next) => {
         return rechazar(res, errorZurdo);
     }
 
-    if (!nombre) {
-        return rechazar(res, 'El nombre es obligatorio.');
-    }
-
     if (!username) {
         return rechazar(res, 'El username es obligatorio.');
     }
-    
-    // 2. Validar formato del Nombre usando tu helper existente
-    if (!validadores.esNombreValido(nombre)) {
+
+    // El nombre es opcional: si no viene, el perfil usa el username como nombre
+    if (nombre && !validadores.esNombreValido(nombre)) {
         return rechazar(res, mensajeNombreInvalido('nombre'));
     }
 
@@ -62,7 +58,7 @@ const validarDatosCrearPerfil = (req, res, next) => {
         return rechazar(res, 'El username debe tener entre 3 y 20 caracteres. Solo letras, números o guiones bajos.');
     }
 
-    if (esOfensivo(nombre)) {
+    if (nombre && esOfensivo(nombre)) {
         return rechazar(res, mensajeOfensivo('El nombre'));
     }
     if (esOfensivo(username)) {
@@ -75,19 +71,14 @@ const validarDatosCrearPerfil = (req, res, next) => {
         return rechazar(res, errorOpcionales);
     }
 
-    // Sin fecha no se puede controlar la edad mínima: al crear es obligatoria
-    if (!req.body.fecha_nacimiento) {
-        return rechazar(res, 'La fecha de nacimiento es obligatoria.');
-    }
-
     if (traeFoto(avatarUrl) && !validadores.esFotoPerfilValida(avatarUrl)) {
         return rechazar(res, MENSAJE_FOTO_INVALIDA);
     }
 
     // 5. Limpieza de datos (Opcional pero muy recomendado)
     // Esto asegura que si el usuario mandó "  Facu  ", a tu Service llegue "Facu" limpio.
-    req.body.nombre = nombre.trim();
     req.body.username = username.trim().toLowerCase(); // El username siempre en minúsculas
+    req.body.nombre = nombre ? nombre.trim() : req.body.username;
     if (pais) {
         req.body.pais = pais.trim();
     }

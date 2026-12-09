@@ -2,6 +2,12 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-09 · Menos datos al crear cuenta y perfil
+
+- `POST /api/cuentas/registrar`: ahora solo exige `email`, `password`, `nombre` y `fecha_nacimiento`. `apellido` y `telefono` ya no se piden ni se guardan (si la app los sigue mandando, se ignoran).
+- `POST /api/perfiles`: solo es obligatorio `username`. `nombre` pasa a ser opcional (si no viene, se usa el username como nombre) y `fecha_nacimiento` pasa a ser opcional (si viene, se sigue controlando el formato y los 13 años). `pais`, `genero`, `avatarUrl` y `esZurdo` siguen opcionales.
+- No requiere migración. Frontend: puede quitar los campos de apellido, teléfono y (en el perfil) nombre y fecha de las pantallas.
+
 ## 2026-12-09 · Registro de edad: perfiles solo para 13 años o más
 
 - `POST /api/perfiles`: `fecha_nacimiento` pasa a ser **obligatoria** ("La fecha de nacimiento es obligatoria.") y si la persona tiene menos de 13 años responde 400 "Melodika es para personas de 13 años o más. No podés usar esta fecha de nacimiento."

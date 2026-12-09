@@ -34,7 +34,7 @@ class AuthRepositoryFalso {
     registrar(d) {
         return compartido.signUp({
             email: d.email, password: d.password,
-            options: { data: { nombre: d.nombre, apellido: d.apellido, telefono: d.telefono } },
+            options: { data: { nombre: d.nombre } },
         });
     }
     cerrarSesion(accessToken, refreshToken) { return auth.cerrarSesion(accessToken, refreshToken); }
@@ -166,10 +166,10 @@ test('refrescarSesion responde 503 a los 8 s aunque Supabase siga reintentando',
 test('registrar envía email, password y metadatos y devuelve el usuario', async () => {
     let args;
     compartido.signUp = async (a) => { args = a; return { data: { user: { id: 'n1' } }, error: null }; };
-    const r = await servicio.registrar({ email: 'n@n.com', password: 'p', nombre: 'N', apellido: 'A', telefono: '11' });
+    const r = await servicio.registrar({ email: 'n@n.com', password: 'p', nombre: 'N' });
     assert.deepEqual(args, {
         email: 'n@n.com', password: 'p',
-        options: { data: { nombre: 'N', apellido: 'A', telefono: '11' } },
+        options: { data: { nombre: 'N' } },
     });
     assert.deepEqual(r, { user: { id: 'n1' } });
 });

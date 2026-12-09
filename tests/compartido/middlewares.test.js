@@ -11,7 +11,7 @@ function ejecutar(middleware, body) {
     return resultado;
 }
 
-const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', apellido: 'Pérez', telefono: '1122334455', fecha_nacimiento: '2000-01-31' };
+const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', fecha_nacimiento: '2000-01-31' };
 
 test('registro: datos válidos pasan y la fecha de nacimiento no sigue de largo (no se guarda)', () => {
     const body = { ...registroOk };
@@ -26,14 +26,14 @@ test('registro: sin fecha, con fecha inválida o de menor de 13 años -> 400', (
         'Melodika es para personas de 13 años o más. No podés usar esta fecha de nacimiento.');
 });
 
-test('registro: nombre, apellido y teléfono llegan sin espacios en las puntas', () => {
-    const body = { ...registroOk, nombre: '  Ana ', apellido: ' Pérez  ', telefono: ' 1122334455 ' };
+test('registro: el nombre llega sin espacios en las puntas', () => {
+    const body = { ...registroOk, nombre: '  Ana ' };
     assert.equal(ejecutar(validarRegistro, body), 'next');
-    assert.deepEqual([body.nombre, body.apellido, body.telefono], ['Ana', 'Pérez', '1122334455']);
+    assert.deepEqual([body.nombre], ['Ana']);
 });
 
 test('registro: falta un campo -> 400', () => {
-    const r = ejecutar(validarRegistro, { ...registroOk, telefono: undefined });
+    const r = ejecutar(validarRegistro, { ...registroOk, nombre: undefined });
     assert.equal(r.codigo, 400);
     assert.equal(r.success, false);
     assert.equal(r.message, 'Todos los campos son obligatorios.');

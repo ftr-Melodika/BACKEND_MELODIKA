@@ -2313,14 +2313,6 @@
             "type": "string",
             "example": "Juan"
           },
-          "apellido": {
-            "type": "string",
-            "example": "Perez"
-          },
-          "telefono": {
-            "type": "string",
-            "example": "1123456789"
-          },
           "fecha_nacimiento": {
             "type": "string",
             "example": "2005-11-18"
@@ -2330,8 +2322,6 @@
           "email",
           "password",
           "nombre",
-          "apellido",
-          "telefono",
           "fecha_nacimiento"
         ]
       },
@@ -2368,7 +2358,6 @@
           }
         },
         "required": [
-          "nombre",
           "username"
         ]
       },

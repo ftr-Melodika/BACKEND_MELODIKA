@@ -13,7 +13,7 @@ after(() => app.cerrar());
 
 const llamada = (metodo) => servicio[metodo].mock.calls.at(-1).arguments;
 const fallar = (metodo, error) => servicio[metodo].mock.mockImplementationOnce(async () => { throw error; });
-const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', apellido: 'Pérez', telefono: '1122334455', fecha_nacimiento: '2000-01-31' };
+const registroOk = { email: 'ana@correo.com', password: 'Abcde!', nombre: 'Ana', fecha_nacimiento: '2000-01-31' };
 
 test('GET /yo: devuelve la cuenta pública con proveedor y tienePassword', async () => {
     const r = await app.pedir('GET', '/api/cuentas/yo');
@@ -200,7 +200,7 @@ test('POST /registrar: rate limit -> 429', async () => {
 });
 
 test('registrar y login sin body o con tipos incorrectos -> 400 (nunca 500)', async () => {
-    for (const [ruta, body] of [['/api/cuentas/registrar', undefined], ['/api/cuentas/registrar', { email: 123, password: 1, nombre: 2, apellido: 3, telefono: 4 }], ['/api/cuentas/login', undefined], ['/api/cuentas/login', { email: 123, password: 456 }]]) {
+    for (const [ruta, body] of [['/api/cuentas/registrar', undefined], ['/api/cuentas/registrar', { email: 123, password: 1, nombre: 2 }], ['/api/cuentas/login', undefined], ['/api/cuentas/login', { email: 123, password: 456 }]]) {
         const r = await app.pedir('POST', ruta, { token: null, body });
         assert.equal(r.status, 400, `${ruta} ${JSON.stringify(body)}`);
     }

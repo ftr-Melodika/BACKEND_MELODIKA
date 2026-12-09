@@ -25,12 +25,10 @@ const doc = {
         $email: "usuario@ejemplo.com",
         $password: "Password123!",
         $nombre: "Juan",
-        $apellido: "Perez",
-        $telefono: "1123456789",
         $fecha_nacimiento: "2005-11-18"
       },
       CrearPerfil: {
-        $nombre: "Facundo",
+        nombre: "Facundo",
         $username: "facu_pro",
         fecha_nacimiento: "2005-11-18",
         genero: "Masculino",
