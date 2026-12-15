@@ -96,25 +96,7 @@ Validar toda entrada, consultas parametrizadas, secretos solo en `.env`, no logu
 Hay tests automáticos en `tests/`: correrlos con `npm test` después de cada cambio y, si cambia el comportamiento, actualizarlos. Además, probar cada ruta con Swagger en `http://localhost:3000/api-docs` (con un token de `/api/cuentas/login`), incluido el caso de error, y contar en la respuesta qué se probó.
 
 ## 12. Tareas largas: dividir en subagentes
-Si una tarea es larga o pesada (toca muchos archivos, tiene partes independientes o exige revisar mucho código), dividirla y delegar las partes en subagentes con la herramienta Agent (o Task). Si es corta o se resuelve en pocos archivos, hacerla directamente: un subagente arranca de cero y tarda más.
-
-**Cuándo usarlos**
-- Un módulo o endpoint nuevo completo: migración, repository, service, controller, validador, mapper de errores y Swagger.
-- Cambios que se repiten en varios módulos (por ejemplo, el mismo ajuste en todos los controllers o mappers), un subagente por módulo.
-- Revisiones o búsquedas grandes: un subagente por módulo (`src/modulos/`) o por capa.
-- Escribir mucho contenido nuevo (varios cursos o canciones): cada subagente redacta un curso siguiendo `docs/temario-definitivo.md` y lo devuelve como texto, y el agente principal es el único que lo pega en `cursosGuitarra.js` (es un solo archivo).
-
-**Cómo dividir**
-- Antes de lanzar nada, armar un plan corto con las partes y quién hace cada una, y contarlo en lenguaje simple.
-- Lanzar en paralelo las partes que no dependen entre sí (en el mismo mensaje). Las que dependen de otra van después.
-- Nunca dos subagentes editando el mismo archivo a la vez: repartir por archivo o por carpeta.
-- Para buscar o entender código sin editar, usar el subagente `Explore`. Para diseñar un cambio grande antes de tocar código, `Plan`.
-
-**Qué darle a cada subagente**
-El subagente no ve esta conversación. Su pedido tiene que traer todo: qué hacer, qué archivos tocar y cuáles no, las reglas de este CLAUDE.md que aplican y qué tiene que devolver (un resumen de los cambios y cómo probarlos).
-
-**Al terminar**
-El agente principal es el responsable del resultado: revisa lo que hizo cada subagente, verifica que las partes encajen (y corre los tests si corresponde) y responde con el formato de la sección 1, contando cómo se dividió el trabajo.
+Si una tarea es larga o pesada (toca muchos archivos, tiene partes independientes o exige revisar mucho código), dividirla entre subagentes siguiendo la skill `dividir-en-subagentes` (`.claude/skills/`). Si es corta o se resuelve en pocos archivos, hacerla directamente: un subagente arranca de cero y tarda más.
 
 ## 13. Flujo de trabajo
 - Leer el código existente antes de editar y seguir su estilo.
@@ -122,6 +104,7 @@ El agente principal es el responsable del resultado: revisa lo que hizo cada sub
 - Documentar los cambios relevantes (funcionalidad, endpoints, comportamiento o base de datos) en `ACTUALIZACIONES.md` en una entrada por tarea —sin anotar cada edición menor— con lo más nuevo arriba, fecha y hora, y aclarando si requiere migración o cambios en el frontend.
 - No hacer commits ni tocar `.env` salvo que se pida.
 - Ante ambigüedad, preguntar.
+- **Skills del repo** (`.claude/skills/`, recetas paso a paso que se abren al hacer esa tarea): `endpoint-nuevo` (crear un endpoint o cambiar lo que recibe o devuelve) y `dividir-en-subagentes` (repartir una tarea larga). Si cambia una regla de este CLAUDE.md que la skill repite, actualizar también la skill.
 
 ## 14. Comandos
 `npm start` · `npm test` · `npm run migrar -- NNN_archivo.sql` · `npm run seed:cursos` · `npm run seed:canciones` · `npm run swagger`
