@@ -256,6 +256,32 @@ test('actualizarPerfil rechaza con 400 una foto distinta que no sea válida, sin
     assert.equal(guardado, false);
 });
 
+// ---------- nombre ofensivo al editar ----------
+const conNombreGuardado = (nombre) => {
+    perfiles.obtenerPorId = async () => ({ id: 5, cuentaId: 10, nombre });
+    return conCuenta();
+};
+
+test('actualizarPerfil guarda aunque el nombre guardado sea ofensivo, si no cambia o no viene', async () => {
+    const authId = conNombreGuardado('Puta');
+    let guardados = 0;
+    perfiles.actualizarPerfil = async () => { guardados++; return { ok: 1 }; };
+    await servicio.actualizarPerfil(authId, 5, { nombre: 'Puta', pais: 'AR' });
+    await servicio.actualizarPerfil(authId, 5, { pais: 'AR' });
+    assert.equal(guardados, 2);
+});
+
+test('actualizarPerfil rechaza con 400 un nombre nuevo ofensivo, sin guardar', async () => {
+    const authId = conNombreGuardado('Ana');
+    let guardado = false;
+    perfiles.actualizarPerfil = async () => { guardado = true; };
+    await assert.rejects(() => servicio.actualizarPerfil(authId, 5, { nombre: 'Puta' }),
+        { status: 400, message: 'Nombre de perfil ofensivo' });
+    assert.equal(guardado, false);
+    await servicio.actualizarPerfil(authId, 5, { nombre: 'Ana María' });
+    assert.equal(guardado, true);
+});
+
 // ---------- límite de mensajes ----------
 // Una cuenta distinta por prueba: el cupo es por cuenta y vive en el módulo
 let siguienteCuenta = 100;

@@ -46,11 +46,10 @@ test('POST :id/mensajes: el email de contacto admite dominios cortos', async () 
     assert.equal(r.status, 201);
 });
 
-test('POST y PUT: un nombre o username ofensivo -> 400, junto con las demás validaciones', async () => {
+test('POST: un nombre o username ofensivo -> 400, junto con las demás validaciones', async () => {
     const casos = [
         ['POST', '/api/perfiles/', { nombre: 'Puta', username: 'ana' }, 'El nombre tiene palabras que no están permitidas.'],
         ['POST', '/api/perfiles/', { nombre: 'Ana', username: 'puta' }, 'El username tiene palabras que no están permitidas.'],
-        ['PUT', `/api/perfiles/${P}`, { nombre: 'Puta', quitar: ['pais'] }, 'El nombre tiene palabras que no están permitidas.'],
     ];
     for (const [metodo, ruta, body, mensaje] of casos) {
         const r = await app.pedir(metodo, ruta, { body });

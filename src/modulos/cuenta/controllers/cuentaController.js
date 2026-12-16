@@ -181,7 +181,7 @@ router.post("/eliminacion/solicitar", validarDatosRecuperarPassword, limitarElim
 // La usa la página /eliminar-cuenta: lo que autoriza es el código del correo, no una sesión
 router.post("/eliminacion/confirmar", validarDatosConfirmarEliminacion, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cuentas']
-       #swagger.summary = 'Eliminar la cuenta con el código del correo (no se puede deshacer)'
+       #swagger.summary = 'Eliminar la cuenta con el código del correo de eliminación pedido hace menos de 70 min (no se puede deshacer)'
        #swagger.requestBody = {
            required: true,
            content: { "application/json": { schema: { type: "object", properties: { tokenHash: { type: "string" } } } } }

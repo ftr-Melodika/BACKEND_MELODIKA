@@ -283,6 +283,10 @@ test('POST /eliminacion/confirmar: con código borra; sin código -> 400; vencid
     const r = await pedir({ tokenHash: 'H' });
     assert.equal(r.status, 400);
     assert.equal(r.json.message, 'El enlace venció o ya se usó. Pedí uno nuevo.');
+    fallar('confirmarEliminacion', Object.assign(new Error('Sin solicitud de eliminación vigente'), { status: 400 }));
+    const sinPedido = await pedir({ tokenHash: 'H' });
+    assert.equal(sinPedido.status, 400);
+    assert.equal(sinPedido.json.message, 'Este enlace no sirve para eliminar la cuenta. Pedí uno nuevo desde la página de eliminación.');
 });
 
 const restablecerOk = { tokenHash: 'codigo', passwordNueva: 'Nueva1!' };

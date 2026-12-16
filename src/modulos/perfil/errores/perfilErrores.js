@@ -2,6 +2,7 @@ import status from "http-status-codes";
 import validadores from "../../../compartido/validacion/validadores.js";
 import { traducirErrorDB, traducirErrorAccesoPerfil } from "../../../compartido/errores/erroresComunes.js";
 import { MENSAJES_ERROR_DB } from "../../../compartido/errores/mensajesErrorDB.js";
+import { mensajeOfensivo } from "../../../compartido/validacion/filtroOfensivo.js";
 
 // Códigos de Postgres propios de crear/actualizar perfiles
 const ERRORES_BD_PERFIL = {
@@ -58,6 +59,10 @@ export function mapPerfilError(error) {
             break;
         case "La foto de perfil no es válida":
             mensajeUsuario = "La foto de perfil no es válida o es demasiado grande.";
+            codigoEstado = status.BAD_REQUEST;
+            break;
+        case "Nombre de perfil ofensivo":
+            mensajeUsuario = mensajeOfensivo("El nombre");
             codigoEstado = status.BAD_REQUEST;
             break;
         case "Límite de mensajes alcanzado":

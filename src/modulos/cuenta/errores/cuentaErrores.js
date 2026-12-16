@@ -136,12 +136,23 @@ export const mapConfirmarEmailError = crearMapperDeCodigoCorreo({
     mensajeGenerico: "No pudimos confirmar tu correo. Probá de nuevo en un rato.",
 });
 
-export const mapConfirmarEliminacionError = crearMapperDeCodigoCorreo({
+const mapCodigoEliminacionError = crearMapperDeCodigoCorreo({
     errorDeEnlace: "Enlace de eliminación inválido",
     mensajeDeEnlace: "El enlace venció o ya se usó. Pedí uno nuevo.",
     // El código del correo puede haber quedado usado, así que hace falta uno nuevo
     mensajeGenerico: "No pudimos eliminar la cuenta. Pedí un enlace nuevo.",
 });
+
+// Un código válido pero sin pedido de eliminación (por ejemplo, el del correo de confirmar cuenta)
+export function mapConfirmarEliminacionError(error) {
+    if (error.message === "Sin solicitud de eliminación vigente") {
+        return {
+            codigoEstado: status.BAD_REQUEST,
+            mensajeUsuario: "Este enlace no sirve para eliminar la cuenta. Pedí uno nuevo desde la página de eliminación."
+        };
+    }
+    return mapCodigoEliminacionError(error);
+}
 
 export function mapRegisterError(error) {
     if (error.message === MENSAJE_SIN_CONEXION_CUENTAS) return SIN_CONEXION;

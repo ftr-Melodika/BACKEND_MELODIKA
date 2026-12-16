@@ -1,13 +1,20 @@
 import status from 'http-status-codes';
 import AuthRepository from '../repositories/authRepository.js';
 import CuentaRepository from '../repositories/cuentaRepository.js';
+import SolicitudEliminacionRepository from '../repositories/solicitudEliminacionRepository.js';
 import perfilService from '../../perfil/services/perfilService.js';
 import { errorConEstado } from '../../../compartido/errorConEstado.js';
 import { esFalloTemporalSupabase } from '../../../compartido/erroresSupabase.js';
 import { conLimiteDeTiempo } from '../helpers/conLimiteDeTiempo.js';
+import { hashEmail } from '../helpers/hashEmail.js';
 
 const cuentaRepository = new CuentaRepository();
 const authRepository = new AuthRepository();
+const solicitudEliminacionRepository = new SolicitudEliminacionRepository();
+
+// Cuánto sirve un pedido de eliminación. Tiene que ser igual o mayor que la duración del enlace del correo
+// en Supabase (panel: Authentication → Email → "Email OTP Expiration", 1 h por defecto): verificarlo allá.
+const MINUTOS_VIGENCIA_SOLICITUD_ELIMINACION = 70;
 
 // Estados de Supabase que significan "no se llegó al servicio" (0 = falló la red). No incluye 500 ni 504:
 // pueden venir de un fallo al enviar el correo, que solo ocurre con cuentas que existen.
@@ -73,14 +80,16 @@ const cerrarSinFallar = async (cerrar, aviso) => {
 
 // Pide un correo sin revelar si la cuenta existe: solo falla cuando no se pudo llegar a Supabase.
 // Cualquier otro rechazo (límite de envíos, fallo del correo) termina igual que un éxito.
+// Devuelve true si Supabase mandó el correo (solo para uso interno: la respuesta al usuario no cambia).
 const enviarCorreoSinRevelar = async (enviar, aviso) => {
     const { error } = await enviar();
-    if (!error) return;
+    if (!error) return true;
 
     if (sinConexion(error)) throw errorSinConexion();
 
     // El usuario no se entera, así que queda anotado para detectar un correo mal configurado (sin el email)
     console.warn(`${aviso}: ${error.status} ${error.code ?? error.name}`);
+    return false;
 };
 
 class CuentaService {
@@ -218,19 +227,32 @@ class CuentaService {
     }
 
     // Pide el correo para eliminar la cuenta desde la web. Como en la recuperación, no revela si la cuenta existe.
+    // El pedido se anota solo si el correo salió (cuenta existente y sin límite de envíos): así la tabla no se
+    // llena con pedidos falsos. La respuesta es la misma en los dos casos.
     async solicitarEliminacion(email) {
-        await enviarCorreoSinRevelar(
+        const enviado = await enviarCorreoSinRevelar(
             () => authRepository.enviarEnlaceEliminacion(email), 'Enlace para eliminar la cuenta no enviado');
+        if (enviado) {
+            await solicitudEliminacionRepository.registrar(hashEmail(email), MINUTOS_VIGENCIA_SOLICITUD_ELIMINACION);
+        }
     }
 
     // Elimina la cuenta dueña del código del correo. No pide contraseña: tener el código demuestra que el
-    // correo es suyo, y así sirve también para las cuentas de Google.
+    // correo es suyo, y así sirve también para las cuentas de Google. Confirmar la cuenta usa el mismo tipo
+    // de código, por eso además tiene que haber un pedido de eliminación vigente para ese correo.
     async confirmarEliminacion(tokenHash) {
         // Cliente propio de esta operación: queda logueado como el dueño del código
         const cliente = authRepository.crearCliente();
 
         const { data, error } = await authRepository.verificarCodigoEliminacion(cliente, tokenHash);
         if (error) throw errorDeCodigoCorreo(error, "Enlace de eliminación inválido");
+
+        const habiaPedido = await solicitudEliminacionRepository.consumirVigente(hashEmail(data.user.email));
+        if (!habiaPedido) {
+            await cerrarSinFallar(
+                () => authRepository.cerrarSesionDelCliente(cliente), 'No se pudo cerrar la sesión del enlace sin pedido');
+            throw errorConEstado("Sin solicitud de eliminación vigente", status.BAD_REQUEST);
+        }
 
         await this._borrarCuenta(data.user.id);
     }

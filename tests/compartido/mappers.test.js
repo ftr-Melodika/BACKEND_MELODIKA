@@ -4,7 +4,7 @@ import { mapCursoError } from '../../src/modulos/curso/errores/cursoErrores.js';
 import { mapCancionError } from '../../src/modulos/cancion/errores/cancionErrores.js';
 import { mapPerfilError } from '../../src/modulos/perfil/errores/perfilErrores.js';
 import { mapRankingError } from '../../src/modulos/ranking/errores/rankingErrores.js';
-import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRegisterError } from '../../src/modulos/cuenta/errores/cuentaErrores.js';
+import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRegisterError, mapConfirmarEliminacionError } from '../../src/modulos/cuenta/errores/cuentaErrores.js';
 import { traducirErrorDB } from '../../src/compartido/errores/erroresComunes.js';
 
 test('errores comunes de la base: conexión caída, ID inválido, sin código conocido', () => {
@@ -53,6 +53,19 @@ test('perfil: nombre repetido en la cuenta (índice de la 012) -> 409 con el men
     const porIndice = mapPerfilError({ code: '23505', constraint: 'perfiles_cuenta_nombre_unico', message: 'x' });
     assert.deepEqual(porIndice, mapPerfilError(new Error('Ya tienes un perfil con este nombre')));
     assert.equal(porIndice.codigoEstado, 409);
+});
+
+test('eliminar desde la web: código válido sin pedido vigente -> 400 con su mensaje; el resto como antes', () => {
+    assert.deepEqual(mapConfirmarEliminacionError(Object.assign(new Error('Sin solicitud de eliminación vigente'), { status: 400 })),
+        { codigoEstado: 400, mensajeUsuario: 'Este enlace no sirve para eliminar la cuenta. Pedí uno nuevo desde la página de eliminación.' });
+    assert.equal(mapConfirmarEliminacionError(Object.assign(new Error('Enlace de eliminación inválido'), { status: 400 })).mensajeUsuario,
+        'El enlace venció o ya se usó. Pedí uno nuevo.');
+    assert.equal(mapConfirmarEliminacionError(new Error('No se pudo registrar o revisar el pedido de eliminación de la cuenta')).codigoEstado, 500);
+});
+
+test('perfil: nombre nuevo ofensivo -> 400 con el mismo mensaje que el filtro', () => {
+    assert.deepEqual(mapPerfilError(Object.assign(new Error('Nombre de perfil ofensivo'), { status: 400 })),
+        { codigoEstado: 400, mensajeUsuario: 'El nombre tiene palabras que no están permitidas.' });
 });
 
 test('ranking: reglas propias y pertenencia al grupo', () => {

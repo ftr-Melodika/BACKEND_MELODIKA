@@ -247,7 +247,7 @@
         "tags": [
           "Cuentas"
         ],
-        "summary": "Eliminar la cuenta con el código del correo (no se puede deshacer)",
+        "summary": "Eliminar la cuenta con el código del correo de eliminación pedido hace menos de 70 min (no se puede deshacer)",
         "description": "",
         "responses": {
           "default": {

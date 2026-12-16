@@ -53,6 +53,18 @@ class CuentaRepositoryFalso {
     eliminarPorAuthId(...a) { return repo.eliminarPorAuthId(...a); }
 }
 mock.module(url('../../../src/modulos/cuenta/repositories/cuentaRepository.js'), { defaultExport: CuentaRepositoryFalso });
+// Pedidos de eliminación en memoria: hash del email -> vence en (ms)
+const solicitudes = new Map();
+class SolicitudEliminacionRepositoryFalso {
+    async registrar(emailHash, minutos) { solicitudes.set(emailHash, Date.now() + minutos * 60_000); }
+    async consumirVigente(emailHash) {
+        const vigente = (solicitudes.get(emailHash) ?? 0) > Date.now();
+        solicitudes.delete(emailHash);
+        return vigente;
+    }
+}
+mock.module(url('../../../src/modulos/cuenta/repositories/solicitudEliminacionRepository.js'), { defaultExport: SolicitudEliminacionRepositoryFalso });
+const { hashEmail } = await import('../../../src/modulos/cuenta/helpers/hashEmail.js');
 mock.module(url('../../../src/modulos/perfil/services/perfilService.js'), {
     defaultExport: { olvidarCuenta: (authId) => olvidadas.push(authId) },
 });
@@ -482,7 +494,28 @@ test('solicitarEliminacion no revela si la cuenta existe y solo falla sin conexi
     await assert.rejects(() => servicio.solicitarEliminacion('a@a.com'), { status: 503 });
 });
 
-test('confirmarEliminacion borra la cuenta dueña del código, también si es de Google', async () => {
+test('solicitarEliminacion anota el pedido (hash del email en minúsculas) solo si el correo salió', async () => {
+    solicitudes.clear();
+    auth.enviarEnlace = async () => ({ error: null });
+    await servicio.solicitarEliminacion(' A@A.com ');
+    assert.deepEqual([...solicitudes.keys()], [hashEmail('a@a.com')]);
+    assert.ok(![...solicitudes.keys()][0].includes('a@a.com'), 'no se guarda el email');
+
+    // Sin cuenta (otp_disabled), límite de envíos o fallo del correo: misma respuesta, nada anotado
+    solicitudes.clear();
+    const aviso = mock.method(console, 'warn', () => {});
+    for (const error of [{ status: 422, code: 'otp_disabled' }, { status: 429 }, { status: 500 }]) {
+        auth.enviarEnlace = async () => ({ error });
+        assert.equal(await servicio.solicitarEliminacion('b@a.com'), undefined);
+    }
+    aviso.mock.restore();
+    assert.equal(solicitudes.size, 0);
+});
+
+test('confirmarEliminacion borra la cuenta dueña del código, también si es de Google, y gasta el pedido', async () => {
+    solicitudes.clear();
+    auth.enviarEnlace = async () => ({ error: null });
+    await servicio.solicitarEliminacion('G@a.com');
     const borradas = [];
     repo.eliminarPorAuthId = async (id) => { borradas.push(id); };
     auth.verifyOtp = async (codigo) => { assert.equal(codigo, 'H'); return { data: { user: usuarioGoogle }, error: null }; };
@@ -490,6 +523,26 @@ test('confirmarEliminacion borra la cuenta dueña del código, también si es de
     assert.deepEqual(borradas, ['u2']);
     assert.deepEqual(olvidadas, ['u2']);
     assert.equal(clientesCreados.length, 1, 'el código se canjea en un cliente propio del pedido');
+    assert.equal(solicitudes.size, 0, 'el pedido queda gastado');
+});
+
+test('confirmarEliminacion sin pedido vigente (p. ej. código de confirmar cuenta) no borra y cierra la sesión', async () => {
+    repo.eliminarPorAuthId = async () => { throw new Error('no debe borrar'); };
+    auth.verifyOtp = async () => ({ data: { user: usuarioEmail }, error: null });
+    const cerradas = [];
+    auth.cerrarCliente = async (cliente) => { cerradas.push(cliente); return { error: null }; };
+
+    solicitudes.clear(); // sin pedido
+    await assert.rejects(() => servicio.confirmarEliminacion('H'), { status: 400, message: 'Sin solicitud de eliminación vigente' });
+
+    solicitudes.set(hashEmail('a@a.com'), Date.now() - 1000); // pedido vencido
+    await assert.rejects(() => servicio.confirmarEliminacion('H'), { status: 400, message: 'Sin solicitud de eliminación vigente' });
+
+    solicitudes.set(hashEmail('otro@a.com'), Date.now() + 60_000); // pedido de otro correo
+    await assert.rejects(() => servicio.confirmarEliminacion('H'), { status: 400, message: 'Sin solicitud de eliminación vigente' });
+
+    assert.equal(cerradas.length, 3);
+    assert.deepEqual(olvidadas, []);
 });
 
 test('confirmarEliminacion con código vencido o sin conexión no borra nada', async () => {

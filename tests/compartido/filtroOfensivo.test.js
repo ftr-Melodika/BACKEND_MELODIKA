@@ -64,7 +64,6 @@ test('se aplica en el chat, los grupos, los perfiles y los rankings', () => {
         [validarDatosEditarGrupo, { descripcion: MAL }, 'La descripción'],
         [validarDatosCrearPerfil, { ...perfil, nombre: MAL }, 'El nombre'],
         [validarDatosCrearPerfil, { ...perfil, username: 'hijo_de_puta' }, 'El username'],
-        [validarDatosActualizarPerfil, { nombre: MAL }, 'El nombre'],
         [validarEdicionRanking, { nombre: MAL }, 'El nombre del ranking'],
     ];
     casos.forEach(([validador, body, campo]) => assert.equal(ejecutar(validador, body), `400 ${campo} tiene palabras que no están permitidas.`));
@@ -72,5 +71,7 @@ test('se aplica en el chat, los grupos, los perfiles y los rankings', () => {
     assert.equal(ejecutar(validarDatosMensajeGrupo, { contenido: 'hola' }), 'next');
     assert.equal(ejecutar(validarDatosCrearPerfil, perfil), 'next');
     assert.equal(ejecutar(validarDatosActualizarPerfil, { esZurdo: true }), 'next');
+    // Al editar, el nombre lo revisa el service (solo si cambió): el validador lo deja pasar
+    assert.equal(ejecutar(validarDatosActualizarPerfil, { nombre: MAL }), 'next');
     assert.equal(ejecutar(validarEdicionRanking, { nombre: null }), 'next');
 });

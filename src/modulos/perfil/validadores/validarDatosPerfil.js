@@ -102,12 +102,10 @@ const validarDatosActualizarPerfil = (req, res, next) => {
         return rechazar(res, 'esPublico debe ser verdadero o falso.');
     }
 
-    // Solo validamos los campos que el usuario mande
+    // Solo validamos los campos que el usuario mande. Las palabras ofensivas las revisa el service,
+    // y solo si el nombre cambió: uno guardado antes del filtro no debe trabar los demás cambios.
     if (nombre && !validadores.esNombreValido(nombre)) {
         return rechazar(res, mensajeNombreInvalido('nombre'));
-    }
-    if (esOfensivo(nombre)) {
-        return rechazar(res, mensajeOfensivo('El nombre'));
     }
 
     const errorOpcionales = revisarCamposOpcionalesPerfil(req.body) ?? revisarQuitar(req.body.quitar);

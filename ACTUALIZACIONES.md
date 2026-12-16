@@ -2,6 +2,23 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-15 · El enlace de eliminar cuenta solo sirve si se pidió la eliminación
+
+**Requiere migración:** `npm run migrar -- 022_solicitudes_eliminacion.sql` (tabla nueva, no toca datos). **Ya aplicada** en la base el 15/12; publicar este backend recién ahora (antes de la migración, pedir la eliminación daría error).
+
+El correo de "confirmar cuenta" y el de "eliminar cuenta" usan el mismo tipo de código en Supabase, así que el código de confirmar podía borrar una cuenta si llegaba a `/eliminacion/confirmar`. Ahora:
+- `POST /api/cuentas/eliminacion/solicitar` anota el pedido (hash SHA-256 del email en minúsculas, no el email) con vencimiento a los 70 minutos y borra los pedidos vencidos. Solo lo anota si Supabase mandó el correo (cuenta existente y sin límite de envíos), para que no se pueda llenar la tabla con pedidos falsos. La respuesta es la misma en todos los casos, así que no revela si la cuenta existe.
+- `POST /api/cuentas/eliminacion/confirmar`, después de validar el código, exige un pedido vigente para el email del dueño del código y lo gasta. Si no hay: cierra la sesión que abrió el código, no borra nada y responde 400 "Este enlace no sirve para eliminar la cuenta. Pedí uno nuevo desde la página de eliminación." (sin `codigo`).
+- Los 70 minutos tienen que ser iguales o mayores que la duración del enlace en Supabase (panel: Authentication → Email → "Email OTP Expiration", 1 h por defecto): **verificarlo en el panel**.
+- Los enlaces de eliminación pedidos antes de aplicar la migración dejan de servir: hay que pedir uno nuevo.
+- Sin cambios en la app ni en las plantillas de Supabase; la página web de eliminación ya muestra el mensaje del servidor.
+- Resuelve el pendiente "Revisar que el código de un correo solo sirva para la acción para la que se pidió" (08/12).
+
+## 2026-12-15 · Un nombre viejo ofensivo ya no traba la edición del perfil
+
+Al editar un perfil (`PUT /api/perfiles/:id`), el filtro de palabras ofensivas revisa el nombre **solo si cambió** respecto del guardado. Antes, un nombre guardado antes del filtro impedía cambiar la foto, el país o cualquier otro dato si la app reenviaba el nombre. Si el nombre nuevo es ofensivo, la respuesta es la misma que antes: 400 "El nombre tiene palabras que no están permitidas." El formato del nombre se sigue revisando en el validador. No requiere migración. La app ya manda solo los campos que cambiaron; no cambia ningún contrato.
+- Resuelve el pendiente "Un nombre ofensivo guardado antes del filtro impide guardar cualquier cambio de ese perfil" (08/12).
+
 ## 2026-12-09 · Mensajes de error en voseo
 
 Los dos únicos mensajes de error que todavía usaban "tú" ahora usan voseo. Se cambió solo el texto: los status y los códigos siguen iguales. No requiere migración ni cambios en el frontend, porque la app no compara estos textos.
@@ -220,10 +237,12 @@ Donde los dos trabajos resolvían lo mismo quedó la versión de `main`: borrado
 ### Pendiente de la optimización (08/12)
 - Probar en el celular el cambio de contraseña, el borrado de foto, género y país y la campanita.
 - Probar los correos: confirmar cuenta, recuperar contraseña, eliminar desde la web, denuncia y contacto.
-- Revisar que el código de un correo solo sirva para la acción para la que se pidió (confirmar cuenta y eliminarla usan el mismo tipo).
 - Controles que todavía se hacen fuera de la transacción: invitar al ranking en "solo admins", enviar solicitud mientras te bloquean y "son amigos" al agregar miembros. La ventana es de milisegundos.
 - Eliminar la cuenta desde la web: una respuesta ilegible de Supabase se informa como enlace vencido, y una sesión abierta puede seguir respondiendo hasta 60 s.
-- Un nombre ofensivo guardado antes del filtro impide guardar cualquier cambio de ese perfil.
+- Revisar en el panel de Supabase (Authentication → Email → "Email OTP Expiration") que el enlace no dure más de 70 minutos.
+- Probar en Swagger `PUT /api/perfiles/:id` con un nombre ofensivo igual al guardado (200) y con uno distinto (400).
+- Probar desde la app: en un perfil con nombre ofensivo viejo, cambiar la foto y que se guarde.
+- Probar la eliminación desde la web: con su propio enlace borra; con un enlace de confirmar cuenta o de recuperar contraseña no borra y muestra un error ("Este enlace no sirve…" o "El enlace venció…", según cómo lo rechace Supabase).
 - Sacar las fotos en base64 de las listas y paginar los listados.
 - Límite de intentos propio en inicio de sesión y recuperación: se decidió no hacerlo por ahora.
 - Confirmar en Render que la versión de Node sea la 22 y que el despliegue termine bien tras este push.

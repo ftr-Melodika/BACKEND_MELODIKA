@@ -6,6 +6,7 @@ import { LimiteDeUsos } from '../../../compartido/limiteDeUsos.js';
 import { errorConEstado } from '../../../compartido/errorConEstado.js';
 import validadores from '../../../compartido/validacion/validadores.js';
 import { enviarMail } from '../../../compartido/enviarMail.js';
+import { esOfensivo } from '../../../compartido/validacion/filtroOfensivo.js';
 
 const perfilRepository = new PerfilRepository();
 const cuentaRepository = new CuentaRepository();
@@ -137,8 +138,17 @@ class PerfilService {
 
         const { cuenta, perfilExistente } = await this.validarAccesoPerfil(authId, perfilId);
         this._exigirFotoValida(datosPerfil.avatarUrl, perfilExistente.avatarUrl);
+        this._exigirNombrePermitido(datosPerfil.nombre, perfilExistente.nombre);
 
         return await perfilRepository.actualizarPerfil(perfilId, cuenta.id, datosPerfil);
+    }
+
+    // Un nombre nuevo no puede tener palabras ofensivas. El guardado pasa igual: puede ser de antes del filtro.
+    _exigirNombrePermitido(nombreNuevo, nombreGuardado) {
+        if (!nombreNuevo || nombreNuevo === nombreGuardado) return;
+        if (esOfensivo(nombreNuevo)) {
+            throw errorConEstado("Nombre de perfil ofensivo", status.BAD_REQUEST);
+        }
     }
 
     // Una foto nueva tiene que ser JPEG o PNG en base64. La app reenvía siempre la guardada, y esa vale.
