@@ -26,12 +26,13 @@ class CuentaRepository {
     // perfiles, progreso, eventos, amistades, participaciones en grupos, sesiones y refresh tokens.
     // Antes se limpia lo que la cascada no cubre; todo junto: si algo falla, no se borra nada.
     // Los grupos que quedan sin integrantes se conservan, como cuando sale la última persona.
+    // Devuelve las fotos que tenían sus perfiles, para borrar los archivos después.
     async eliminarPorAuthId(authId) {
         try {
-            await enTransaccion(async (client) => {
+            return await enTransaccion(async (client) => {
                 // Todos sus perfiles, también los dados de baja. Bloqueados para que no entren datos nuevos.
                 const perfiles = await client.query(
-                    `SELECT p.id FROM perfiles p
+                    `SELECT p.id, p.avatar_url FROM perfiles p
                      JOIN cuentas c ON c.id = p.cuenta_id
                      WHERE c.auth_id = $1
                      FOR UPDATE OF p`,
@@ -39,6 +40,7 @@ class CuentaRepository {
                 );
                 await limpiarDatosDePerfiles(client, perfiles.rows.map((perfil) => perfil.id));
                 await client.query('DELETE FROM auth.users WHERE id = $1', [authId]);
+                return perfiles.rows.map((perfil) => perfil.avatar_url).filter(Boolean);
             });
         } catch (error) {
             manejarErrorDB(error, MENSAJES_ERROR_DB.ELIMINAR_CUENTA);

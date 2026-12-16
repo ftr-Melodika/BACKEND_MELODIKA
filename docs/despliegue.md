@@ -14,6 +14,7 @@ El backend corre en Render como un servicio web siempre prendido, con HTTPS y el
    | `DATABASE_URL` | Supabase > Connect > Session pooler (puerto 5432) |
    | `SUPABASE_URL` | Supabase > Project Settings > API |
    | `SUPABASE_ANON_KEY` | Supabase > Project Settings > API (anon public) |
+   | `SUPABASE_SERVICE_KEY` | Supabase > Project Settings > API Keys (secret `sb_secret_...` o, en las claves viejas, `service_role`). Solo para guardar y borrar fotos; sin ella las fotos nuevas fallan. No compartirla. |
    | `SMTP_USER`, `SMTP_PASS`, `MAIL_DESTINO` | Las del mail de consultas |
 
    `PORT` no hace falta: Render lo pone solo y el backend ya lo lee.

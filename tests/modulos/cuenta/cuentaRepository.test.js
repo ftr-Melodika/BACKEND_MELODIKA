@@ -41,11 +41,15 @@ describe('CuentaRepository.eliminarPorAuthId', () => {
     const posicion = (patron) => sqls().findIndex(sql => patron.test(sql));
     const conParticipaciones = (filas) => pool.responder(/SELECT chat_id, perfil_id FROM chat_participantes/, { rows: filas });
 
-    const conPerfiles = (...ids) => pool.responder(/SELECT p\.id FROM perfiles/, { rows: ids.map(id => ({ id })) });
+    const conPerfiles = (...ids) => pool.responder(/SELECT p\.id, p\.avatar_url FROM perfiles/, { rows: ids.map(id => ({ id })) });
 
+    test('devuelve las fotos de sus perfiles (sin los que no tienen) para borrarlas después', async () => {
+        pool.responder(/SELECT p\.id, p\.avatar_url FROM perfiles/, { rows: [{ id: 'p1', avatar_url: 'https://f/1.jpg' }, { id: 'p2', avatar_url: null }] });
+        assert.deepEqual(await repo.eliminarPorAuthId('u1'), ['https://f/1.jpg']);
+    });
     test('en una transacción: vacía los mensajes y después el usuario de auth', async () => {
         conPerfiles('p1', 'p2');
-        assert.equal(await repo.eliminarPorAuthId('u1'), undefined);
+        assert.deepEqual(await repo.eliminarPorAuthId('u1'), []);
         assert.equal(sqls()[0], 'BEGIN');
         assert.equal(sqls().at(-1), 'COMMIT');
         const mensajes = posicion(/UPDATE mensajes SET contenido = \$2, remitente_id = NULL/);
@@ -56,7 +60,7 @@ describe('CuentaRepository.eliminarPorAuthId', () => {
     });
     test('incluye los perfiles dados de baja', async () => {
         await repo.eliminarPorAuthId('u1');
-        assert.doesNotMatch(sqls()[posicion(/SELECT p\.id FROM perfiles/)], /activo/);
+        assert.doesNotMatch(sqls()[posicion(/SELECT p\.id, p\.avatar_url FROM perfiles/)], /activo/);
     });
     test('retira a cada perfil del ranking de sus grupos antes de borrar el usuario', async () => {
         conParticipaciones([{ chat_id: 'g1', perfil_id: 'p1' }, { chat_id: 'g2', perfil_id: 'p2' }]);

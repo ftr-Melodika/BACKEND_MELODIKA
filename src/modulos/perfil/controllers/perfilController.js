@@ -115,7 +115,7 @@ router.put("/:id", verificarToken, validarIdPerfil, validarDatosActualizarPerfil
     
     /* #swagger.tags = ['Perfiles']
        #swagger.summary = 'Actualizar datos de perfil'
-       #swagger.description = 'Un campo ausente, null o vacío no cambia nada. Para borrar la foto, el género o el país: "quitar": ["avatarUrl", "genero", "pais"].'
+       #swagger.description = 'Un campo ausente, null o vacío no cambia nada. Para borrar la foto, el género o el país: "quitar": ["avatarUrl", "genero", "pais"]. Una foto nueva va en avatarUrl como data URI (JPEG o PNG en base64): se guarda en Storage y se devuelve su URL pública; la anterior se borra.'
        #swagger.requestBody = {
            required: true,
            content: { "application/json": { schema: { $ref: "#/components/schemas/ActualizarPerfil" } } }

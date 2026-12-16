@@ -1,5 +1,5 @@
 import status from "http-status-codes";
-import { crearMapperModulo, traducirErrorMembresiaGrupo, ERROR_AL_PROCESAR } from "../../../compartido/errores/erroresComunes.js";
+import { crearMapperModulo, traducirErrorMembresiaGrupo, traducirErrorFoto, ERROR_AL_PROCESAR } from "../../../compartido/errores/erroresComunes.js";
 import { MENSAJES_ERROR_DB } from "../../../compartido/errores/mensajesErrorDB.js";
 import { MAX_INTEGRANTES_GRUPO } from "../helpers/limitesGrupo.js";
 
@@ -8,7 +8,7 @@ const caso = (codigoEstado, mensajeUsuario) => ({ codigoEstado, mensajeUsuario }
 export const mapGrupoError = crearMapperModulo({
     mensajeFilaInexistente: "No se pudo completar la operación: el perfil o el grupo indicado no existe.",
     mensajeGenerico: "No se pudo completar la operación con los grupos.",
-    traductores: [traducirErrorMembresiaGrupo],
+    traductores: [traducirErrorMembresiaGrupo, traducirErrorFoto],
     casos: {
         [MENSAJES_ERROR_DB.GESTIONAR_GRUPOS]: ERROR_AL_PROCESAR,
         "Solo podés agregar a tus amigos": caso(status.BAD_REQUEST, "Solo podés agregar al grupo a personas que ya son tus amigas."),

@@ -7,6 +7,7 @@ import { errorConEstado } from '../../../compartido/errorConEstado.js';
 import { esFalloTemporalSupabase } from '../../../compartido/erroresSupabase.js';
 import { conLimiteDeTiempo } from '../helpers/conLimiteDeTiempo.js';
 import { hashEmail } from '../helpers/hashEmail.js';
+import { borrarFoto } from '../../../compartido/fotosStorage.js';
 
 const cuentaRepository = new CuentaRepository();
 const authRepository = new AuthRepository();
@@ -220,10 +221,12 @@ class CuentaService {
         await this._borrarCuenta(user.id);
     }
 
-    // Borra la cuenta y la saca de la memoria (lo usan eliminar desde la app y desde la web)
+    // Borra la cuenta, la saca de la memoria y borra las fotos de sus perfiles
+    // (lo usan eliminar desde la app y desde la web)
     async _borrarCuenta(authId) {
-        await cuentaRepository.eliminarPorAuthId(authId);
+        const fotos = await cuentaRepository.eliminarPorAuthId(authId);
         perfilService.olvidarCuenta(authId);
+        await Promise.all((fotos ?? []).map(borrarFoto));
     }
 
     // Pide el correo para eliminar la cuenta desde la web. Como en la recuperación, no revela si la cuenta existe.

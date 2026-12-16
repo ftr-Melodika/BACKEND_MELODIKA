@@ -52,6 +52,26 @@ mock.module(url('../../../src/compartido/enviarMail.js'), {
     },
 });
 
+// Storage falso: "sube" devolviendo una URL y anota lo que se borra
+const fotos = { subidas: [], borradas: [], fallar: false };
+mock.module(url('../../../src/compartido/fotosStorage.js'), {
+    namedExports: {
+        CARPETA_PERFILES: 'perfiles',
+        esFotoEnBase64: (v) => typeof v === 'string' && v.startsWith('data:'),
+        subirFoto: async (carpeta, dataUri) => {
+            if (fotos.fallar) throw Object.assign(new Error('No se pudo guardar la foto'), { status: 503 });
+            const urlFoto = `https://x.supabase.co/storage/v1/object/public/fotos/${carpeta}/${fotos.subidas.length + 1}.jpg`;
+            fotos.subidas.push({ carpeta, dataUri, url: urlFoto });
+            return urlFoto;
+        },
+        borrarFoto: async (u) => { if (u) fotos.borradas.push(u); },
+        deshacerFotoSiFalla: async (subida, guardar) => {
+            try { return await guardar(); } catch (e) { if (subida) fotos.borradas.push(subida); throw e; }
+        },
+    },
+});
+beforeEach(() => { fotos.subidas = []; fotos.borradas = []; fotos.fallar = false; });
+
 const servicio = (await import('../../../src/modulos/perfil/services/perfilService.js')).default;
 
 let contador = 0;
@@ -184,6 +204,82 @@ test('crearPerfil rechaza si el repositorio informa nombre duplicado', async () 
     const authId = conCuenta();
     perfiles.crearSiHayLugar = async () => ({ nombreDuplicado: true });
     await assert.rejects(() => servicio.crearPerfil(authId, { nombre: 'ANA' }), { message: 'Ya tienes un perfil con este nombre' });
+});
+
+// ---------- fotos en Storage ----------
+const FOTO_NUEVA = 'data:image/jpeg;base64,AAAA';
+
+test('crearPerfil sube la foto en base64 y guarda su URL', async () => {
+    const authId = conCuenta();
+    let guardado;
+    perfiles.crearSiHayLugar = async (cuentaId, datos) => { guardado = datos; return { perfil: { id: 2 } }; };
+    await servicio.crearPerfil(authId, { nombre: 'Ana', avatarUrl: FOTO_NUEVA });
+    assert.deepEqual(fotos.subidas.map(s => [s.carpeta, s.dataUri]), [['perfiles', FOTO_NUEVA]]);
+    assert.equal(guardado.avatarUrl, fotos.subidas[0].url);
+});
+
+test('crearPerfil borra la foto subida si el perfil no se crea (límite, nombre repetido o error)', async () => {
+    const authId = conCuenta();
+    for (const respuesta of [{ limiteAlcanzado: true }, { nombreDuplicado: true }, new Error('BD caída')]) {
+        perfiles.crearSiHayLugar = async () => { if (respuesta instanceof Error) throw respuesta; return respuesta; };
+        await assert.rejects(() => servicio.crearPerfil(authId, { nombre: 'Ana', avatarUrl: FOTO_NUEVA }));
+    }
+    assert.deepEqual(fotos.borradas, fotos.subidas.map(s => s.url));
+    assert.equal(fotos.borradas.length, 3);
+});
+
+test('actualizarPerfil sube solo una foto nueva: no la guardada, ni una URL, ni si se pide quitarla', async () => {
+    const authId = conFotoGuardada('data:image/jpeg;base64,VIEJA');
+    const guardados = [];
+    perfiles.actualizarPerfil = async (id, cuentaId, datos) => { guardados.push(datos.avatarUrl); return { id }; };
+
+    await servicio.actualizarPerfil(authId, 5, { avatarUrl: FOTO_NUEVA });
+    await servicio.actualizarPerfil(authId, 5, { avatarUrl: 'data:image/jpeg;base64,VIEJA' });
+    await servicio.actualizarPerfil(authId, 5, { avatarUrl: FOTO_NUEVA, quitar: ['avatarUrl'] });
+    await servicio.actualizarPerfil(authId, 5, { pais: 'AR' });
+
+    assert.equal(fotos.subidas.length, 1);
+    assert.deepEqual(guardados, [fotos.subidas[0].url, 'data:image/jpeg;base64,VIEJA', FOTO_NUEVA, undefined]);
+});
+
+test('actualizarPerfil: si falla el guardado borra la foto subida; si falla la subida no guarda nada', async () => {
+    const authId = conFotoGuardada(null);
+    perfiles.actualizarPerfil = async () => { throw new Error('BD caída'); };
+    await assert.rejects(() => servicio.actualizarPerfil(authId, 5, { avatarUrl: FOTO_NUEVA }), { message: 'BD caída' });
+    assert.deepEqual(fotos.borradas, [fotos.subidas[0].url]);
+
+    let guardado = false;
+    perfiles.actualizarPerfil = async () => { guardado = true; };
+    fotos.fallar = true;
+    await assert.rejects(() => servicio.actualizarPerfil(authId, 5, { avatarUrl: FOTO_NUEVA }),
+        { status: 503, message: 'No se pudo guardar la foto' });
+    assert.equal(guardado, false);
+});
+
+test('actualizarPerfil borra la foto anterior solo si cambió o se quitó', async () => {
+    const VIEJA = 'https://x.supabase.co/storage/v1/object/public/fotos/perfiles/vieja.jpg';
+    const authId = conFotoGuardada(VIEJA);
+    perfiles.actualizarPerfil = async (id, cuentaId, datos) =>
+        ({ id, avatarUrl: datos.quitar?.includes('avatarUrl') ? null : (datos.avatarUrl || VIEJA) });
+
+    await servicio.actualizarPerfil(authId, 5, { pais: 'AR' });
+    await servicio.actualizarPerfil(authId, 5, { avatarUrl: VIEJA });
+    assert.deepEqual(fotos.borradas, [], 'sin cambios de foto no se borra nada');
+
+    await servicio.actualizarPerfil(authId, 5, { avatarUrl: FOTO_NUEVA });
+    await servicio.actualizarPerfil(authId, 5, { quitar: ['avatarUrl'] });
+    assert.deepEqual(fotos.borradas, [VIEJA, VIEJA]);
+});
+
+test('eliminarPerfil borra su foto solo si el perfil se eliminó', async () => {
+    const FOTO = 'https://x.supabase.co/storage/v1/object/public/fotos/perfiles/a.jpg';
+    const authId = conFotoGuardada(FOTO);
+    perfiles.eliminarPerfil = async () => false;
+    await assert.rejects(() => servicio.eliminarPerfil(authId, 5));
+    assert.deepEqual(fotos.borradas, []);
+    perfiles.eliminarPerfil = async () => true;
+    await servicio.eliminarPerfil(authId, 5);
+    assert.deepEqual(fotos.borradas, [FOTO]);
 });
 
 // ---------- consultas internas ----------

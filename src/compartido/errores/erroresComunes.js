@@ -75,6 +75,18 @@ export function traducirErrorMembresiaGrupo(mensaje) {
     return ERRORES_MEMBRESIA_GRUPO[mensaje] ?? null;
 }
 
+// Fotos de perfiles y grupos (Storage): el texto lo lanza fotosStorage.js
+export const MENSAJE_FOTO_NO_GUARDADA = "No se pudo guardar la foto";
+
+// Devuelve { codigoEstado, mensajeUsuario } o null si el mensaje no es de fotos.
+export function traducirErrorFoto(mensaje) {
+    if (mensaje !== MENSAJE_FOTO_NO_GUARDADA) return null;
+    return {
+        codigoEstado: status.SERVICE_UNAVAILABLE,
+        mensajeUsuario: "No pudimos guardar la foto. Probá de nuevo en un rato."
+    };
+}
+
 // 23503: se apunta a una fila que ya no existe
 const CODIGO_FILA_INEXISTENTE = "23503";
 const MENSAJE_ERROR_INTERNO = "Hubo un error interno en el servidor";

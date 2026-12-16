@@ -13,7 +13,8 @@
     "swagger": "node swagger.js",
     "seed:cursos": "node src/database/seeds/seedCursos.js",
     "seed:canciones": "node src/database/seeds/seedCanciones.js",
-    "migrar": "node src/database/migrations/aplicar.js"
+    "migrar": "node src/database/migrations/aplicar.js",
+    "fotos:storage": "node src/database/migrations/pasarFotosAStorage.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.107.0",

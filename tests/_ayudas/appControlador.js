@@ -33,7 +33,7 @@ export function mockearSupabase(mock, usuario = USUARIO) {
             : { data: { user: null }, error: { message: 'invalid JWT' } };
     };
     mock.module(rutaSrc('database/supabase.js'), {
-        namedExports: { supabase: { auth: { getUser } }, crearClienteAuth: () => ({ auth: {} }) },
+        namedExports: { supabase: { auth: { getUser } }, crearClienteAuth: () => ({ auth: {} }), supabaseServicio: null },
     });
     return estado;
 }

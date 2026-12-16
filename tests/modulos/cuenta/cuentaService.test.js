@@ -65,6 +65,11 @@ class SolicitudEliminacionRepositoryFalso {
 }
 mock.module(url('../../../src/modulos/cuenta/repositories/solicitudEliminacionRepository.js'), { defaultExport: SolicitudEliminacionRepositoryFalso });
 const { hashEmail } = await import('../../../src/modulos/cuenta/helpers/hashEmail.js');
+// Storage falso: anota las fotos que se piden borrar
+const fotosBorradas = [];
+mock.module(url('../../../src/compartido/fotosStorage.js'), {
+    namedExports: { borrarFoto: async (u) => { fotosBorradas.push(u); } },
+});
 mock.module(url('../../../src/modulos/perfil/services/perfilService.js'), {
     defaultExport: { olvidarCuenta: (authId) => olvidadas.push(authId) },
 });
@@ -524,6 +529,19 @@ test('confirmarEliminacion borra la cuenta dueña del código, también si es de
     assert.deepEqual(olvidadas, ['u2']);
     assert.equal(clientesCreados.length, 1, 'el código se canjea en un cliente propio del pedido');
     assert.equal(solicitudes.size, 0, 'el pedido queda gastado');
+});
+
+test('eliminar la cuenta borra las fotos de sus perfiles después de borrar los datos', async () => {
+    fotosBorradas.length = 0;
+    solicitudes.clear();
+    auth.enviarEnlace = async () => ({ error: null });
+    await servicio.solicitarEliminacion('g@a.com');
+    let borradaLaCuenta = false;
+    repo.eliminarPorAuthId = async () => { borradaLaCuenta = true; return ['https://f/1.jpg', 'https://f/2.jpg']; };
+    auth.verifyOtp = async () => ({ data: { user: usuarioGoogle }, error: null });
+    await servicio.confirmarEliminacion('H');
+    assert.equal(borradaLaCuenta, true);
+    assert.deepEqual(fotosBorradas, ['https://f/1.jpg', 'https://f/2.jpg']);
 });
 
 test('confirmarEliminacion sin pedido vigente (p. ej. código de confirmar cuenta) no borra y cierra la sesión', async () => {

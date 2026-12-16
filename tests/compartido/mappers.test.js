@@ -4,6 +4,7 @@ import { mapCursoError } from '../../src/modulos/curso/errores/cursoErrores.js';
 import { mapCancionError } from '../../src/modulos/cancion/errores/cancionErrores.js';
 import { mapPerfilError } from '../../src/modulos/perfil/errores/perfilErrores.js';
 import { mapRankingError } from '../../src/modulos/ranking/errores/rankingErrores.js';
+import { mapGrupoError } from '../../src/modulos/grupo/errores/grupoErrores.js';
 import { mapLoginError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRegisterError, mapConfirmarEliminacionError } from '../../src/modulos/cuenta/errores/cuentaErrores.js';
 import { traducirErrorDB } from '../../src/compartido/errores/erroresComunes.js';
 
@@ -61,6 +62,13 @@ test('eliminar desde la web: código válido sin pedido vigente -> 400 con su me
     assert.equal(mapConfirmarEliminacionError(Object.assign(new Error('Enlace de eliminación inválido'), { status: 400 })).mensajeUsuario,
         'El enlace venció o ya se usó. Pedí uno nuevo.');
     assert.equal(mapConfirmarEliminacionError(new Error('No se pudo registrar o revisar el pedido de eliminación de la cuenta')).codigoEstado, 500);
+});
+
+test('perfil y grupo: foto que no se pudo guardar -> 503 con el mismo mensaje', () => {
+    const error = Object.assign(new Error('No se pudo guardar la foto'), { status: 503 });
+    const esperado = { codigoEstado: 503, mensajeUsuario: 'No pudimos guardar la foto. Probá de nuevo en un rato.' };
+    assert.deepEqual(mapPerfilError(error), esperado);
+    assert.deepEqual(mapGrupoError(error), esperado);
 });
 
 test('perfil: nombre nuevo ofensivo -> 400 con el mismo mensaje que el filtro', () => {

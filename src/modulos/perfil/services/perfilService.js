@@ -7,6 +7,7 @@ import { errorConEstado } from '../../../compartido/errorConEstado.js';
 import validadores from '../../../compartido/validacion/validadores.js';
 import { enviarMail } from '../../../compartido/enviarMail.js';
 import { esOfensivo } from '../../../compartido/validacion/filtroOfensivo.js';
+import { subirFoto, borrarFoto, deshacerFotoSiFalla, esFotoEnBase64, CARPETA_PERFILES } from '../../../compartido/fotosStorage.js';
 
 const perfilRepository = new PerfilRepository();
 const cuentaRepository = new CuentaRepository();
@@ -98,18 +99,29 @@ class PerfilService {
     
     async crearPerfil(authId, datosPerfil) {
         const cuenta = await this._obtenerCuentaValidada(authId);
+        const { datos, fotoSubida } = await this._subirFotoNueva(datosPerfil);
 
         // La comprobación y el alta son una sola operación atómica en el repositorio
-        const resultado = await perfilRepository.crearSiHayLugar(cuenta.id, datosPerfil, MAX_PERFILES);
+        const resultado = await deshacerFotoSiFalla(fotoSubida,
+            () => perfilRepository.crearSiHayLugar(cuenta.id, datos, MAX_PERFILES));
 
-        if (resultado.limiteAlcanzado) {
-            throw new Error("Límite de perfiles alcanzado");
-        }
-        if (resultado.nombreDuplicado) {
-            throw new Error("Ya tienes un perfil con este nombre");
+        if (resultado.limiteAlcanzado || resultado.nombreDuplicado) {
+            await borrarFoto(fotoSubida);
+            throw new Error(resultado.limiteAlcanzado ? "Límite de perfiles alcanzado" : "Ya tienes un perfil con este nombre");
         }
 
         return resultado.perfil;
+    }
+
+    // Si avatarUrl trae una foto nueva en base64 (distinta de la guardada), la sube a Storage y la cambia
+    // por su URL. fotoSubida es esa URL, o null si no se subió nada.
+    async _subirFotoNueva(datosPerfil, fotoGuardada = null) {
+        const foto = datosPerfil.avatarUrl;
+        const sinFotoNueva = !esFotoEnBase64(foto) || foto === fotoGuardada || datosPerfil.quitar?.includes('avatarUrl');
+        if (sinFotoNueva) return { datos: datosPerfil, fotoSubida: null };
+
+        const fotoSubida = await subirFoto(CARPETA_PERFILES, foto);
+        return { datos: { ...datosPerfil, avatarUrl: fotoSubida }, fotoSubida };
     }
 
     // Consultas internas entre services (sin autenticación)
@@ -123,14 +135,15 @@ class PerfilService {
 
     async eliminarPerfil(authId, perfilId) {
 
-        const { cuenta } = await this.validarAccesoPerfil(authId, perfilId);
+        const { cuenta, perfilExistente } = await this.validarAccesoPerfil(authId, perfilId);
 
         const fueEliminado = await perfilRepository.eliminarPerfil(perfilId, cuenta.id);
-        
+
         if (!fueEliminado) {
             throw new Error("No se pudo completar la operación con los perfiles.");
         }
 
+        await borrarFoto(perfilExistente.avatarUrl);
         return { exito: true };
     }
 
@@ -140,7 +153,17 @@ class PerfilService {
         this._exigirFotoValida(datosPerfil.avatarUrl, perfilExistente.avatarUrl);
         this._exigirNombrePermitido(datosPerfil.nombre, perfilExistente.nombre);
 
-        return await perfilRepository.actualizarPerfil(perfilId, cuenta.id, datosPerfil);
+        const { datos, fotoSubida } = await this._subirFotoNueva(datosPerfil, perfilExistente.avatarUrl);
+        const perfil = await deshacerFotoSiFalla(fotoSubida,
+            () => perfilRepository.actualizarPerfil(perfilId, cuenta.id, datos));
+        // null: el perfil dejó de existir entre la revisión y el guardado
+        if (!perfil) {
+            await borrarFoto(fotoSubida);
+            return perfil;
+        }
+        // La foto cambió o se quitó: la anterior ya no la usa nadie
+        if (perfil.avatarUrl !== perfilExistente.avatarUrl) await borrarFoto(perfilExistente.avatarUrl);
+        return perfil;
     }
 
     // Un nombre nuevo no puede tener palabras ofensivas. El guardado pasa igual: puede ser de antes del filtro.

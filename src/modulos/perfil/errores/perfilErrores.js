@@ -1,6 +1,6 @@
 import status from "http-status-codes";
 import validadores from "../../../compartido/validacion/validadores.js";
-import { traducirErrorDB, traducirErrorAccesoPerfil } from "../../../compartido/errores/erroresComunes.js";
+import { traducirErrorDB, traducirErrorAccesoPerfil, traducirErrorFoto } from "../../../compartido/errores/erroresComunes.js";
 import { MENSAJES_ERROR_DB } from "../../../compartido/errores/mensajesErrorDB.js";
 import { mensajeOfensivo } from "../../../compartido/validacion/filtroOfensivo.js";
 
@@ -27,7 +27,7 @@ export function mapPerfilError(error) {
         ?? traducirErrorDB(error, { mensajeIdInvalido: "El ID del perfil proporcionado no tiene un formato válido." });
     if (errorBD) return errorBD;
 
-    const errorAcceso = traducirErrorAccesoPerfil(error.message);
+    const errorAcceso = traducirErrorAccesoPerfil(error.message) ?? traducirErrorFoto(error.message);
     if (errorAcceso) return errorAcceso;
 
     let codigoEstado = error.status || status.INTERNAL_SERVER_ERROR;

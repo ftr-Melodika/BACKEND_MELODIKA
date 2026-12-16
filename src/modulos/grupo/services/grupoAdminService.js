@@ -10,6 +10,7 @@ import perfilService from '../../perfil/services/perfilService.js';
 import { ROL_ADMIN } from '../helpers/rolesGrupo.js';
 import { mismoPerfil } from '../../../compartido/mismoPerfil.js';
 import { errorConEstado } from '../../../compartido/errorConEstado.js';
+import { subirFoto, borrarFoto, deshacerFotoSiFalla, esFotoEnBase64, CARPETA_GRUPOS } from '../../../compartido/fotosStorage.js';
 
 const grupoAdminRepository = new GrupoAdminRepository();
 const grupoRepository = new GrupoRepository();
@@ -104,9 +105,16 @@ class GrupoAdminService {
         return grupoService.armarDetalle(grupoId, perfilId);
     }
 
+    // Una foto nueva (base64) se sube a Storage y se guarda su URL; si el guardado falla, se borra.
+    // Si la foto cambió o se quitó, se borra la anterior.
     async editarGrupo(authId, perfilId, grupoId, cambios) {
-        await this._exigirPermiso(authId, perfilId, grupoId, 'todos_editan');
-        await grupoAdminRepository.editar(grupoId, cambios);
+        const { grupo } = await this._exigirPermiso(authId, perfilId, grupoId, 'todos_editan');
+
+        const fotoSubida = esFotoEnBase64(cambios.fotoUrl) ? await subirFoto(CARPETA_GRUPOS, cambios.fotoUrl) : null;
+        await deshacerFotoSiFalla(fotoSubida,
+            () => grupoAdminRepository.editar(grupoId, fotoSubida ? { ...cambios, fotoUrl: fotoSubida } : cambios));
+        if (cambios.fotoUrl !== undefined) await borrarFoto(grupo.foto_url);
+
         return grupoService.armarDetalle(grupoId, perfilId);
     }
 

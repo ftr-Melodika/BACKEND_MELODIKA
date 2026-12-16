@@ -2,6 +2,25 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-15 22:00 · Fotos de perfiles y grupos en Supabase Storage
+
+**⚠️ Todos tienen que actualizar su `.env`** (y Render, antes de publicar). Variables que tiene que tener hoy el `.env` del backend:
+- `SUPABASE_SERVICE_KEY` **(nueva)**: clave secreta de Supabase (Project Settings → API Keys → `sb_secret_...` o, en las claves viejas, `service_role`). Sin ella, cualquier foto nueva responde 503 "No pudimos guardar la foto. Probá de nuevo en un rato." Da acceso total a la base: pasarla solo por un medio privado, nunca en el repo ni en un chat.
+- `SMTP_USER`, `SMTP_PASS` y `MAIL_DESTINO`: las del mail de denuncias y consultas (ya las usaba el código; ver `docs/despliegue.md`).
+- Las de siempre: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_KEY`.
+`docs/despliegue.md` y `render.yaml` ya incluyen `SUPABASE_SERVICE_KEY`.
+
+**Migración y script (ya corridos en la base el 15/12):**
+- `npm run migrar -- 023_bucket_fotos.sql`: crea el bucket público `fotos` (JPEG, PNG y WebP, hasta 200 KB).
+- `npm run fotos:storage`: pasó a Storage las 6 fotos de perfiles que estaban en base64 (ningún grupo tenía foto). Se puede volver a correr: solo toma las que sigan en base64. Con `-- --simular` solo cuenta.
+
+**Qué cambió:**
+- Crear un perfil (`POST /api/perfiles`), editarlo (`PUT /api/perfiles/:id`) y editar un grupo (`PATCH /api/perfiles/:id/grupos/:grupoId`) siguen recibiendo la foto como data URI. Ahora el backend la sube a Storage con un nombre nuevo y guarda su URL pública. Si el guardado falla, la foto subida se borra.
+- Al cambiar o quitar la foto (de un perfil o de un grupo) se borra el archivo anterior. Al eliminar un perfil o una cuenta se borran sus fotos. Si un borrado falla, la operación sigue y queda anotado en el log.
+- Las listas (amigos, solicitudes, ranking del grupo, mis grupos) ya no llevan fotos en base64: llevan URLs cortas.
+
+**Para la app (frontend):** los campos se llaman igual (`avatarUrl`, `fotoUrl`, `avatar_url` en el ranking). Ahora traen URLs como `https://<proyecto>.supabase.co/storage/v1/object/public/fotos/perfiles/<uuid>.jpg`. Cada URL es para siempre (cada foto nueva tiene otro nombre), así que se puede guardar en el celular sin vencimiento. Algunos perfiles viejos tienen URLs de otros sitios. Para borrar la foto: `quitar: ["avatarUrl"]` en perfiles y `fotoUrl: null` en grupos. Error nuevo al subir: 503 con el mensaje de arriba, sin `codigo`.
+
 ## 2026-12-15 · El enlace de eliminar cuenta solo sirve si se pidió la eliminación
 
 **Requiere migración:** `npm run migrar -- 022_solicitudes_eliminacion.sql` (tabla nueva, no toca datos). **Ya aplicada** en la base el 15/12; publicar este backend recién ahora (antes de la migración, pedir la eliminación daría error).
@@ -242,7 +261,7 @@ Donde los dos trabajos resolvían lo mismo quedó la versión de `main`: borrado
 - Revisar en el panel de Supabase (Authentication → Email → "Email OTP Expiration") que el enlace no dure más de 70 minutos.
 - Probar en Swagger `PUT /api/perfiles/:id` con un nombre ofensivo igual al guardado (200) y con uno distinto (400).
 - Probar desde la app: en un perfil con nombre ofensivo viejo, cambiar la foto y que se guarde.
-- Probar la eliminación desde la web: con su propio enlace borra; con un enlace de confirmar cuenta o de recuperar contraseña no borra y muestra un error ("Este enlace no sirve…" o "El enlace venció…", según cómo lo rechace Supabase).
+- Probar la eliminación desde la web (con su propio enlace ya se probó y borra): con un enlace de confirmar cuenta o de recuperar contraseña no borra y muestra un error ("Este enlace no sirve…" o "El enlace venció…", según cómo lo rechace Supabase).
 - Sacar las fotos en base64 de las listas y paginar los listados.
 - Límite de intentos propio en inicio de sesión y recuperación: se decidió no hacerlo por ahora.
 - Confirmar en Render que la versión de Node sea la 22 y que el despliegue termine bien tras este push.

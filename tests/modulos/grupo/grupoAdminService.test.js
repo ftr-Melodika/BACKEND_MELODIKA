@@ -12,6 +12,19 @@ mock.module(url('modulos/grupo/repositories/grupoAdminRepository.js'), { default
 mock.module(url('modulos/grupo/repositories/grupoRepository.js'), { defaultExport: class { constructor() { return grupoRepoFalso; } } });
 mock.module(url('modulos/grupo/services/grupoService.js'), { defaultExport: grupoServiceFalso });
 mock.module(url('modulos/perfil/services/perfilService.js'), { defaultExport: perfilServiceFalso });
+// Storage falso: "sube" devolviendo una URL y anota lo que se borra
+const fotos = { subidas: [], borradas: [] };
+mock.module(url('compartido/fotosStorage.js'), {
+    namedExports: {
+        CARPETA_GRUPOS: 'grupos',
+        esFotoEnBase64: (v) => typeof v === 'string' && v.startsWith('data:'),
+        subirFoto: async (carpeta) => { const u = `https://x/${carpeta}/${fotos.subidas.length + 1}.jpg`; fotos.subidas.push(u); return u; },
+        borrarFoto: async (u) => { if (u) fotos.borradas.push(u); },
+        deshacerFotoSiFalla: async (subida, guardar) => {
+            try { return await guardar(); } catch (e) { if (subida) fotos.borradas.push(subida); throw e; }
+        },
+    },
+});
 
 const { mapGrupoError } = await import(url('modulos/grupo/errores/grupoErrores.js'));
 const { default: servicio } = await import(url('modulos/grupo/services/grupoAdminService.js'));
@@ -60,6 +73,31 @@ test('un admin nombra, quita, saca, agrega y edita', async () => {
         ['hacerAdmin', 'G', 'MIEMBRO'], ['quitarAdmin', 'G', 'CREADOR', 'ADMIN'], ['expulsar', 'G', 'ADMIN', 'MIEMBRO'],
         ['agregarMiembros', 'G', 'ADMIN', ['X']], ['editar', 'G', { nombre: 'N' }],
     ]);
+});
+
+test('editar el grupo: una foto nueva se sube y se guarda su URL; null la quita sin subir nada', async () => {
+    fotos.subidas = []; fotos.borradas = [];
+    await servicio.editarGrupo('a', 'ADMIN', 'G', { fotoUrl: 'data:image/webp;base64,AAAA' });
+    await servicio.editarGrupo('a', 'ADMIN', 'G', { fotoUrl: null });
+    assert.deepEqual(escrituras, [['editar', 'G', { fotoUrl: 'https://x/grupos/1.jpg' }], ['editar', 'G', { fotoUrl: null }]]);
+    assert.equal(fotos.subidas.length, 1);
+});
+
+test('editar el grupo borra la foto anterior solo si se mandó una foto (nueva o null)', async () => {
+    fotos.subidas = []; fotos.borradas = [];
+    grupo = { creador_id: 'CREADOR', foto_url: 'https://x/grupos/vieja.jpg' };
+    await servicio.editarGrupo('a', 'ADMIN', 'G', { nombre: 'N' });
+    assert.deepEqual(fotos.borradas, []);
+    await servicio.editarGrupo('a', 'ADMIN', 'G', { fotoUrl: 'data:image/jpeg;base64,AAAA' });
+    await servicio.editarGrupo('a', 'ADMIN', 'G', { fotoUrl: null });
+    assert.deepEqual(fotos.borradas, ['https://x/grupos/vieja.jpg', 'https://x/grupos/vieja.jpg']);
+});
+
+test('editar el grupo: si falla el guardado, la foto subida se borra', async () => {
+    fotos.subidas = []; fotos.borradas = [];
+    repoFalso.editar = async () => { throw new Error('BD caída'); };
+    await assert.rejects(servicio.editarGrupo('a', 'ADMIN', 'G', { fotoUrl: 'data:image/jpeg;base64,AAAA' }), { message: 'BD caída' });
+    assert.deepEqual(fotos.borradas, fotos.subidas);
 });
 
 test('a quien creó el grupo no se lo puede sacar ni quitar el admin', async () => {
