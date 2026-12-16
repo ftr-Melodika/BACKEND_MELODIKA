@@ -2313,21 +2313,16 @@
             "type": "string",
             "example": "Juan"
           },
-          "apellido": {
+          "fecha_nacimiento": {
             "type": "string",
-            "example": "Perez"
-          },
-          "telefono": {
-            "type": "string",
-            "example": "1123456789"
+            "example": "2005-11-18"
           }
         },
         "required": [
           "email",
           "password",
           "nombre",
-          "apellido",
-          "telefono"
+          "fecha_nacimiento"
         ]
       },
       "CrearPerfil": {
@@ -2363,7 +2358,6 @@
           }
         },
         "required": [
-          "nombre",
           "username"
         ]
       },

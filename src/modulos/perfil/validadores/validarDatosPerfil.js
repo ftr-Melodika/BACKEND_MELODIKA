@@ -1,5 +1,5 @@
 import validadores from '../../../compartido/validacion/validadores.js';
-import { rechazar, tieneNul, validarIdEnRuta, mensajeNombreInvalido } from '../../../compartido/validacion/comunes.js';
+import { rechazar, tieneNul, validarIdEnRuta, mensajeNombreInvalido, MENSAJE_FECHA_INVALIDA, mensajeMenorDeEdad } from '../../../compartido/validacion/comunes.js';
 import { esOfensivo, mensajeOfensivo } from '../../../compartido/validacion/filtroOfensivo.js';
 import { CAMPOS_QUITABLES } from '../helpers/camposQuitables.js';
 
@@ -20,7 +20,8 @@ const revisarEsZurdo = (esZurdo) =>
 // País, fecha y género son opcionales al crear y al editar; devuelve el texto del primer error o null
 const revisarCamposOpcionalesPerfil = ({ pais, fecha_nacimiento, genero }) => {
     if (pais && !validadores.esPaisValido(pais)) return 'El formato del país no es válido.';
-    if (fecha_nacimiento && !validadores.esFechaValida(fecha_nacimiento)) return 'Formato de fecha inválido (debe ser AAAA-MM-DD).';
+    if (fecha_nacimiento && !validadores.esFechaValida(fecha_nacimiento)) return MENSAJE_FECHA_INVALIDA;
+    if (fecha_nacimiento && !validadores.cumpleEdadMinima(fecha_nacimiento)) return mensajeMenorDeEdad(validadores.EDAD_MINIMA);
     if (genero && !validadores.esGeneroValido(genero)) return 'Género no válido.';
     return null;
 };
@@ -43,16 +44,12 @@ const validarDatosCrearPerfil = (req, res, next) => {
         return rechazar(res, errorZurdo);
     }
 
-    if (!nombre) {
-        return rechazar(res, 'El nombre es obligatorio.');
-    }
-
     if (!username) {
         return rechazar(res, 'El username es obligatorio.');
     }
-    
-    // 2. Validar formato del Nombre usando tu helper existente
-    if (!validadores.esNombreValido(nombre)) {
+
+    // El nombre es opcional: si no viene, el perfil usa el username como nombre
+    if (nombre && !validadores.esNombreValido(nombre)) {
         return rechazar(res, mensajeNombreInvalido('nombre'));
     }
 
@@ -61,7 +58,7 @@ const validarDatosCrearPerfil = (req, res, next) => {
         return rechazar(res, 'El username debe tener entre 3 y 20 caracteres. Solo letras, números o guiones bajos.');
     }
 
-    if (esOfensivo(nombre)) {
+    if (nombre && esOfensivo(nombre)) {
         return rechazar(res, mensajeOfensivo('El nombre'));
     }
     if (esOfensivo(username)) {
@@ -80,8 +77,8 @@ const validarDatosCrearPerfil = (req, res, next) => {
 
     // 5. Limpieza de datos (Opcional pero muy recomendado)
     // Esto asegura que si el usuario mandó "  Facu  ", a tu Service llegue "Facu" limpio.
-    req.body.nombre = nombre.trim();
     req.body.username = username.trim().toLowerCase(); // El username siempre en minúsculas
+    req.body.nombre = nombre ? nombre.trim() : req.body.username;
     if (pais) {
         req.body.pais = pais.trim();
     }

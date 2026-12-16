@@ -66,9 +66,9 @@ test('cerrarOtrasSesiones usa el access token del pedido con scope others', asyn
 
 test('registrar delega en signUp con los metadatos', async () => {
     llamadas.length = 0;
-    const r = await repo.registrar({ email: 'e', password: 'p', nombre: 'N', apellido: 'A', telefono: '1' });
+    const r = await repo.registrar({ email: 'e', password: 'p', nombre: 'N' });
     assert.equal(r, respuesta);
-    assert.deepEqual(llamadas[0], ['signUp', { email: 'e', password: 'p', options: { data: { nombre: 'N', apellido: 'A', telefono: '1' } } }]);
+    assert.deepEqual(llamadas[0], ['signUp', { email: 'e', password: 'p', options: { data: { nombre: 'N' } } }]);
 });
 
 test('actualizarPassword delega en updateUser del cliente dado', async () => {

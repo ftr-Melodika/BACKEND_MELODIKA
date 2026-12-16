@@ -42,12 +42,12 @@ class AuthRepository {
     }
 
     // Con cliente propio: si Supabase devuelve una sesión al registrar, no queda en el cliente compartido
-    registrar({ email, password, nombre, apellido, telefono }) {
+    registrar({ email, password, nombre }) {
         return crearClienteAuth().auth.signUp({
             email,
             password,
             options: {
-                data: { nombre, apellido, telefono }
+                data: { nombre }
             }
         });
     }

@@ -35,6 +35,17 @@ test('esFechaValida: la fecha tiene que existir, desde 1900 y no ser futura', ()
     }
 });
 
+test('cumpleEdadMinima: 13 años cumplidos hasta hoy (UTC)', () => {
+    const hoy = new Date('2026-12-09T12:00:00Z');
+    assert.ok(validadores.cumpleEdadMinima('2013-12-09', hoy));
+    assert.ok(validadores.cumpleEdadMinima('2000-01-31', hoy));
+    assert.ok(!validadores.cumpleEdadMinima('2013-12-10', hoy));
+    assert.ok(!validadores.cumpleEdadMinima('2020-05-05', hoy));
+    // Quien nació un 29/2 cumple recién el 1/3 en los años que no son bisiestos
+    assert.ok(!validadores.cumpleEdadMinima('2012-02-29', new Date('2025-02-28T12:00:00Z')));
+    assert.ok(validadores.cumpleEdadMinima('2012-02-29', new Date('2025-03-01T12:00:00Z')));
+});
+
 test('esFotoPerfilValida: data URI JPEG o PNG de hasta 200.000 caracteres', () => {
     const base = 'data:image/jpeg;base64,';
     assert.ok(validadores.esFotoPerfilValida(`${base}${'A'.repeat(200_000 - base.length)}`));

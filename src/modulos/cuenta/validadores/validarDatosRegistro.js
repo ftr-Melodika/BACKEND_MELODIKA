@@ -1,11 +1,10 @@
 import validadores from '../../../compartido/validacion/validadores.js';
-import { rechazar, mensajeNombreInvalido } from '../../../compartido/validacion/comunes.js';
+import { rechazar, mensajeNombreInvalido, MENSAJE_FECHA_INVALIDA, mensajeMenorDeEdad } from '../../../compartido/validacion/comunes.js';
 
 const validarRegistro = (req, res, next) => {
-    const { email, password, nombre, apellido, telefono } = req.body ?? {};
+    const { email, password, nombre, fecha_nacimiento } = req.body ?? {};
 
-    
-    if (!email || !password || !nombre || !apellido || !telefono) {
+    if (!email || !password || !nombre || !fecha_nacimiento) {
         return rechazar(res, 'Todos los campos son obligatorios.');
     }
     
@@ -22,18 +21,17 @@ const validarRegistro = (req, res, next) => {
         return rechazar(res, mensajeNombreInvalido('nombre'));
     }
 
-    if (!validadores.esNombreValido(apellido)) {
-        return rechazar(res, mensajeNombreInvalido('apellido'));
+    // La fecha solo sirve para bloquear a menores: se controla y no se guarda
+    if (!validadores.esFechaValida(fecha_nacimiento)) {
+        return rechazar(res, MENSAJE_FECHA_INVALIDA);
     }
-
-    if (!validadores.esTelefonoValido(telefono)) {
-        return rechazar(res, 'El teléfono debe contener entre 10 y 15 números válidos');
+    if (!validadores.cumpleEdadMinima(fecha_nacimiento)) {
+        return rechazar(res, mensajeMenorDeEdad(validadores.EDAD_MINIMA));
     }
+    delete req.body.fecha_nacimiento;
 
-    // Se guardan sin los espacios de las puntas
+    // Se guarda sin los espacios de las puntas
     req.body.nombre = nombre.trim();
-    req.body.apellido = apellido.trim();
-    req.body.telefono = String(telefono).trim();
 
     next(); 
 };

@@ -140,7 +140,6 @@ test('POST /: crea (201); el service recibe solo los campos permitidos y normali
 test('POST /: validaciones -> 400', async () => {
     const antes = servicio.crearPerfil.mock.callCount();
     const casos = [
-        [{ username: 'ana' }, 'El nombre es obligatorio.'],
         [{ nombre: 'Ana' }, 'El username es obligatorio.'],
         [{ nombre: 'A1', username: 'ana' }, 'El nombre debe tener al menos 3 letras y no contener números ni símbolos.'],
         [{ nombre: 'Ana', username: 'a b' }, 'El username debe tener entre 3 y 20 caracteres. Solo letras, números o guiones bajos.'],
@@ -148,6 +147,7 @@ test('POST /: validaciones -> 400', async () => {
         [{ nombre: 'Ana', username: 'ana', fecha_nacimiento: '31/01/2000' }, 'Formato de fecha inválido (debe ser AAAA-MM-DD).'],
         [{ nombre: 'Ana', username: 'ana', genero: 'X' }, 'Género no válido.'],
         [{ nombre: 'Ana', username: 'ana', esZurdo: 'si' }, 'esZurdo debe ser verdadero o falso.'],
+        [{ nombre: 'Ana', username: 'ana', fecha_nacimiento: new Date().toISOString().slice(0, 10) }, 'Melodika es para personas de 13 años o más. No podés usar esta fecha de nacimiento.'],
     ];
     for (const [body, mensaje] of casos) {
         const r = await app.pedir('POST', '/api/perfiles/', { body });
@@ -204,7 +204,7 @@ test('PUT /:id: la foto guardada (aunque sea una URL) pasa el validador; tipos r
 });
 
 test('POST /: foto nueva solo JPEG o PNG en base64; null o "" se aceptan', async () => {
-    const crear = (avatarUrl) => app.pedir('POST', '/api/perfiles/', { body: { nombre: 'Ana', username: 'ana', avatarUrl } });
+    const crear = (avatarUrl) => app.pedir('POST', '/api/perfiles/', { body: { nombre: 'Ana', username: 'ana', fecha_nacimiento: '2000-01-31', avatarUrl } });
     for (const buena of [null, '', 'data:image/png;base64,AAAA']) {
         assert.equal((await crear(buena)).status, 201, String(buena));
     }
@@ -232,6 +232,7 @@ test('PUT /:id: validaciones -> 400', async () => {
         [{ esZurdo: 1 }, 'esZurdo debe ser verdadero o falso.'],
         [{ nombre: '1' }, 'El nombre debe tener al menos 3 letras y no contener números ni símbolos.'],
         [{ genero: 'Z' }, 'Género no válido.'],
+        [{ fecha_nacimiento: new Date().toISOString().slice(0, 10) }, 'Melodika es para personas de 13 años o más. No podés usar esta fecha de nacimiento.'],
     ];
     for (const [body, mensaje] of casos) {
         const r = await app.pedir('PUT', `/api/perfiles/${P}`, { body });

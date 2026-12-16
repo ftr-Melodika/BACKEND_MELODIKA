@@ -88,6 +88,16 @@ const esFechaValida = (fecha) => {
     return fecha >= FECHA_NACIMIENTO_MINIMA && fecha <= new Date().toISOString().slice(0, 10);
 }
 
+// Edad mínima para tener un perfil en Melodika (registro de menores bloqueado)
+const EDAD_MINIMA = 13;
+
+// Fecha de nacimiento AAAA-MM-DD ya validada: ¿la persona cumplió EDAD_MINIMA años hasta `hoy`?
+// Se compara como texto con la fecha de hace EDAD_MINIMA años (quien nació un 29/2 cumple el 1/3)
+const cumpleEdadMinima = (fecha, hoy = new Date()) => {
+    const limite = `${hoy.getUTCFullYear() - EDAD_MINIMA}${hoy.toISOString().slice(4, 10)}`;
+    return fecha <= limite;
+}
+
 // Foto de perfil nueva: data URI de un JPEG o PNG (la app la achica a 256x256), con tope de tamaño
 const MAX_FOTO_PERFIL = 200_000;
 const FORMATO_FOTO_PERFIL = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -121,6 +131,8 @@ export default {
     esUsernameValido,
     esPaisValido,
     esFechaValida,
+    cumpleEdadMinima,
+    EDAD_MINIMA,
     esGeneroValido,
     esIdValido,
     esFotoPerfilValida

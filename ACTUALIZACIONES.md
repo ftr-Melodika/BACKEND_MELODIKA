@@ -44,6 +44,21 @@ Los dos únicos mensajes de error que todavía usaban "tú" ahora usan voseo. Se
 - "No tienes permisos para modificar este perfil." → "No tenés permisos para modificar este perfil." (403, `erroresComunes.js`)
 - "Ya tienes un perfil con este nombre. Elegí…" → "Ya tenés un perfil con este nombre. Elegí…" (409, `perfilErrores.js`)
 
+## 2026-12-09 · Menos datos al crear cuenta y perfil
+
+- `POST /api/cuentas/registrar`: ahora solo exige `email`, `password`, `nombre` y `fecha_nacimiento`. `apellido` y `telefono` ya no se piden ni se guardan (si la app los sigue mandando, se ignoran).
+- `POST /api/perfiles`: solo es obligatorio `username`. `nombre` pasa a ser opcional (si no viene, se usa el username como nombre) y `fecha_nacimiento` pasa a ser opcional (si viene, se sigue controlando el formato y los 13 años). `pais`, `genero`, `avatarUrl` y `esZurdo` siguen opcionales.
+- No requiere migración. Frontend: puede quitar los campos de apellido, teléfono y (en el perfil) nombre y fecha de las pantallas.
+
+## 2026-12-09 · Registro de edad: perfiles solo para 13 años o más
+
+- `POST /api/perfiles`: `fecha_nacimiento` pasa a ser **obligatoria** ("La fecha de nacimiento es obligatoria.") y si la persona tiene menos de 13 años responde 400 "Melodika es para personas de 13 años o más. No podés usar esta fecha de nacimiento."
+- `PUT /api/perfiles/:id`: si se manda `fecha_nacimiento` de alguien de menos de 13 años, el mismo 400. Sin fecha, no se controla (los perfiles que ya existían no quedan trabados).
+- `POST /api/cuentas/registrar`: `fecha_nacimiento` pasa a ser **obligatoria** (sin ella: "Todos los campos son obligatorios."), con el mismo control de formato y de 13 años. **No se guarda**: el validador la borra del body después de controlarla. Swagger actualizado. Una app vieja que no la manda ya no puede registrar cuentas.
+- La edad se calcula con la fecha UTC; quien nació un 29/2 cumple el 1/3 en años no bisiestos.
+
+Archivos: `src/compartido/validacion/validadores.js` (`EDAD_MINIMA`, `cumpleEdadMinima`), `src/compartido/validacion/comunes.js` (mensajes), `src/modulos/perfil/validadores/validarDatosPerfil.js`, `src/modulos/cuenta/validadores/validarDatosRegistro.js`, `swagger.js` / `swagger-output.json`, tests en `tests/compartido/validadores.test.js`, `middlewares.test.js`, `filtroOfensivo.test.js`, `tests/modulos/perfil/perfilController.test.js` y `tests/modulos/cuenta/cuentaController.test.js`. Sin migraciones.
+
 ## 2026-12-08 19:45 · Optimización del backend y unión con el trabajo por módulos
 
 **Resumen.** Se analizó todo el backend y se corrigieron errores, riesgos de pérdida de datos, lentitudes y código repetido. Ese trabajo partió de una copia anterior a la organización por módulos, así que al final se fusionó con `main`. Requiere las migraciones `020` y `021` (**ya aplicadas** en la base). La app necesita este backend publicado para "Quitar" foto, género y país.
