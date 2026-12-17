@@ -2,6 +2,15 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-17 13:10 · Eliminar desde la web una cuenta que nunca se confirmó
+
+- **Antes:** al pedir la eliminación, Supabase le manda a una cuenta sin confirmar el correo de bienvenida ("Confirmá tu correo") y no el de eliminar. La página de ese correo solo dejaba confirmar.
+- **Ahora:** la página `/confirmar-email` también ofrece "Eliminar mi cuenta", que abre `/eliminar-cuenta` con el mismo código. Sigue haciendo falta un pedido de eliminación vigente: sin él, no borra nada.
+- La respuesta de `POST /api/cuentas/eliminacion/solicitar` aclara qué correo llega si la cuenta nunca se confirmó. Es igual para todos, así que no revela si la cuenta existe.
+- **Límite:** el correo sigue siendo el de bienvenida. Lo elige Supabase y no se puede cambiar desde el código.
+- Archivos: `paginas/confirmarEmail.html`, `cuentaController.js`, `docs/despliegue.md`. Sin migración ni cambios en la app.
+- [x] Probado con correos reales y el navegador de un celular: eliminar y confirmar funcionan. Tests 794/794.
+
 ## 2026-12-15 22:00 · Fotos de perfiles y grupos en Supabase Storage
 
 **⚠️ Todos tienen que actualizar su `.env`** (y Render, antes de publicar). Variables que tiene que tener hoy el `.env` del backend:

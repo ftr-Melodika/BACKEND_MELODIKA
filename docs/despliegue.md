@@ -149,7 +149,7 @@ Con cuentas de prueba, porque se borran de verdad:
 1. Cuenta con contraseña: pedir el enlace, abrirlo y ver que abrirlo solo no borra nada. Tocar el botón: ya no se puede iniciar sesión.
 2. Abrir otra vez el mismo enlace y tocar el botón: dice que venció o ya se usó.
 3. Cuenta de Google: lo mismo.
-4. Cuenta sin confirmar: anotar qué correo llega (puede ser el de confirmar el registro).
+4. Cuenta sin confirmar: Supabase manda el correo de confirmar el registro, no el de eliminar. Abrir su enlace y tocar "Eliminar mi cuenta" (no "Confirmar mi correo"): lleva a la página de eliminar con el mismo código.
 5. Email sin cuenta: el mensaje es el mismo y no llega nada.
 
 Para probar con el backend local, cambiar en la plantilla `https://api.melodika.app` por `http://localhost:3000` y volver a poner la dirección publicada al terminar.

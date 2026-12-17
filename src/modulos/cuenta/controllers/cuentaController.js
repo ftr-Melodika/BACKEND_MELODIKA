@@ -22,7 +22,7 @@ const MENSAJE_RECUPERACION_PEDIDA = "Si hay una cuenta con ese email, te mandamo
 
 const MENSAJE_REENVIO_PEDIDO = "Si hay una cuenta sin confirmar con ese email, te mandamos otro correo. Revisá también el spam.";
 
-const MENSAJE_ELIMINACION_PEDIDA = "Si hay una cuenta con ese email, te mandamos un enlace para eliminarla. Revisá también el spam.";
+const MENSAJE_ELIMINACION_PEDIDA = "Si hay una cuenta con ese email, te mandamos un enlace para eliminarla. Revisá también el spam. Si nunca confirmaste la cuenta, te va a llegar el correo «Confirmá tu correo»: abrilo y elegí «Eliminar mi cuenta».";
 
 // La página para eliminar la cuenta es pública y cada pedido gasta un correo del mismo cupo que usan el registro
 // y la recuperación de contraseña. Cuentan todos los emails, existan o no: el límite no revela nada.

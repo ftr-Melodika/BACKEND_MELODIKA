@@ -23,6 +23,8 @@
         button:disabled { opacity: 0.6; cursor: default; }
         #mensaje { margin: 16px 0 0; color: #ffb3bd; }
         #mensaje.exito { color: #a3fba3; }
+        #eliminar { margin: 24px 0 0; font-size: 14px; }
+        a { color: #fff; }
         [hidden] { display: none; }
     </style>
 </head>
@@ -32,6 +34,8 @@
         <!-- Se confirma con un botón y no al abrir la página: algunos correos abren los enlaces solos para revisarlos -->
         <button id="boton" type="button">Confirmar mi correo</button>
         <p id="mensaje" role="alert"></p>
+        <!-- Si quien nunca confirmó pide eliminar la cuenta, Supabase manda este correo y no el de eliminar -->
+        <p id="eliminar">¿Pediste eliminar tu cuenta? <a id="enlaceEliminar" href="/eliminar-cuenta">Eliminar mi cuenta</a></p>
     </main>
     <script>
         const MENSAJE_ENLACE_INVALIDO = "Este enlace no es válido. Pedí uno nuevo desde la app.";
@@ -50,6 +54,9 @@
         if (!tokenHash) {
             boton.hidden = true;
             mostrar(MENSAJE_ENLACE_INVALIDO);
+        } else {
+            // El mismo código sirve para eliminar, solo si hay un pedido vigente (lo controla el backend)
+            document.getElementById("enlaceEliminar").href = `/eliminar-cuenta?token_hash=${encodeURIComponent(tokenHash)}`;
         }
 
         boton.addEventListener("click", async () => {
@@ -64,6 +71,8 @@
                 const { success, message } = await respuesta.json();
                 if (success) {
                     boton.hidden = true;
+                    // El código ya se gastó: para eliminar hay que pedir otro enlace
+                    document.getElementById("enlaceEliminar").href = "/eliminar-cuenta";
                     return mostrar(MENSAJE_EXITO, true);
                 }
                 mostrar(message);
