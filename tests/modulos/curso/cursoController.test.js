@@ -4,6 +4,8 @@ import * as h from '../../_ayudas/appControlador.js';
 
 const servicio = h.servicioFalso(['listarCursos', 'obtenerProgreso', 'obtenerDetalleCurso', 'completarLeccion', 'completarCurso']);
 h.mockearModulo(mock, 'modulos/curso/services/cursoService.js', { defaultExport: h.claseFalsa(servicio), namedExports: { cursoService: servicio } });
+const pendientes = h.servicioFalso(['listar', 'posponer']);
+h.mockearModulo(mock, 'modulos/curso/services/pendienteService.js', { namedExports: { pendienteService: pendientes } });
 h.mockearSupabase(mock);
 const router = (await import(h.rutaSrc('modulos/curso/controllers/cursoController.js'))).default;
 let app;
@@ -140,6 +142,37 @@ test('error de conexión (ECONNREFUSED) -> 503', async () => {
     fallar('obtenerProgreso', Object.assign(new Error('x'), { code: 'ECONNREFUSED' }));
     const r = await app.pedir('GET', `/api/cursos/perfil/${P}/progreso`);
     assert.equal(r.status, 503);
+});
+
+test('GET pendientes y POST posponer: usan el perfil del token y responden con data', async () => {
+    pendientes.listar.mock.mockImplementationOnce(async () => [{ leccionId: L, avisar: true }]);
+    let r = await app.pedir('GET', `/api/cursos/perfil/${P}/pendientes`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.data, [{ leccionId: L, avisar: true }]);
+    assert.deepEqual(pendientes.listar.mock.calls.at(-1).arguments, [h.USUARIO.id, P]);
+
+    pendientes.posponer.mock.mockImplementationOnce(async () => ({ leccionId: L }));
+    r = await app.pedir('POST', `/api/cursos/perfil/${P}/pendientes/${L}/posponer`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.data, { leccionId: L });
+    assert.deepEqual(pendientes.posponer.mock.calls.at(-1).arguments, [h.USUARIO.id, P, L]);
+});
+
+test('posponer una lección que no está pendiente -> 404', async () => {
+    pendientes.posponer.mock.mockImplementationOnce(async () => { throw Object.assign(new Error('La lección no está pendiente.'), { status: 404 }); });
+    const r = await app.pedir('POST', `/api/cursos/perfil/${P}/pendientes/${L}/posponer`);
+    assert.equal(r.status, 404);
+    assert.deepEqual(r.json, { success: false, message: 'La lección no está pendiente.' });
+});
+
+test('motivo: se pasa al service con omitida:true; inválido o sin omitida -> 400', async () => {
+    const ruta = `/api/cursos/perfil/${P}/curso/${C}/lecciones/${L}/completar`;
+    responder('completarLeccion', { omitida: true });
+    await app.pedir('POST', ruta, { body: { omitida: true, motivo: 'noMeSalio' } });
+    assert.deepEqual(llamada('completarLeccion').at(-1), { omitir: true, motivo: 'noMeSalio' });
+    for (const body of [{ omitida: true, motivo: 'otro' }, { motivo: 'noMeSalio' }]) {
+        assert.equal((await app.pedir('POST', ruta, { body })).status, 400);
+    }
 });
 
 test('todas las rutas piden token: sin él -> 401 y el service no se llama', async () => {

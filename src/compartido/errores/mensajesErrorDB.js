@@ -22,6 +22,8 @@ export const MENSAJES_ERROR_DB = {
     OBTENER_TODOS_EJERCICIOS_COMPLETADOS: "Error al obtener ejercicios completados de la base de datos",
     REGISTRAR_PROGRESO_XP: "No se pudo registrar el progreso en la BD.",
     REGISTRAR_CURSO_COMPLETADO: "No se pudo registrar el curso completado.",
+    OBTENER_PENDIENTES: "Error al obtener las lecciones pendientes",
+    POSPONER_PENDIENTE: "No se pudo posponer la lección pendiente.",
     OBTENER_CANCIONES: "Error al obtener las canciones.",
     OBTENER_CANCION: "Error al obtener la canción.",
     OBTENER_FAVORITAS: "Error al obtener las canciones favoritas.",

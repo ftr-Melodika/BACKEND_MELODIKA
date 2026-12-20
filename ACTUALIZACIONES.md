@@ -2,6 +2,16 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
 
+## 2026-12-20 12:04 · Lecciones salteadas como pendientes
+
+**⚠️ Requiere migración antes de usar el backend nuevo:** `npm run migrar -- 024_lecciones_pendientes.sql`. Sin ella, completar u omitir una lección falla. También hay que correrla antes de publicar en Render.
+
+- Una lección omitida deja avanzar (también al curso siguiente), pero queda **pendiente**: el curso no figura `completado` hasta completarla de verdad.
+- Cursos (lista, detalle y progreso) suman `aprobado` (todo hecho u omitido) y `pendientes` (cantidad). El curso actual es el primero sin aprobar, así que no se vuelve atrás. Los trofeos y «Cursos terminados» miran `completado`.
+- `POST .../lecciones/:leccionId/completar` acepta `motivo` (`salteada` por defecto, o `noMeSalio`) junto con `omitida: true`, y devuelve además `cursoAprobado`. `cursoCompletado` ahora es `false` si el curso tiene pendientes.
+- Rutas nuevas: `GET /api/cursos/perfil/:perfilId/pendientes` y `POST /api/cursos/perfil/:perfilId/pendientes/:leccionId/posponer`. `avisar` pasa a `true` tras completar 3 lecciones desde que se omitió o se pospuso.
+- **Frontend:** mandar `motivo`, usar `aprobado` para el curso actual y `cursoAprobado` para avisar que se desbloqueó el siguiente, y sumar el aviso en Inicio.
+
 ## 2026-12-17 13:10 · Eliminar desde la web una cuenta que nunca se confirmó
 
 - **Antes:** al pedir la eliminación, Supabase le manda a una cuenta sin confirmar el correo de bienvenida ("Confirmá tu correo") y no el de eliminar. La página de ese correo solo dejaba confirmar.

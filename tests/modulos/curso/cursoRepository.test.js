@@ -120,32 +120,33 @@ describe('CursoRepository consultas de progreso', () => {
 describe('CursoRepository.registrarProgresoLeccion', () => {
     const base = { perfilId: 'p1', cursoId: 'c1', ejercicioId: 'e1', xpGanada: 50 };
     const registrar = (accion) => repo.registrarProgresoLeccion({ ...base, accion });
-    const quedanPendientes = (pendientes) => pool.responder(/AS pendientes/, { rows: [{ pendientes }] });
+    const quedanSinHacer = (sinHacer, omitidas = 0) => pool.responder(/AS sin_hacer/, { rows: [{ sin_hacer: sinHacer, omitidas }] });
     const lecciónNueva = () => pool.responder(/INSERT INTO progreso_ejercicios/, { rows: [{ perfil_id: 'p1' }], rowCount: 1 });
     const llamada = (patron) => pool.llamadas.find((l) => patron.test(l.sql));
 
-    beforeEach(() => quedanPendientes(1));
+    beforeEach(() => quedanSinHacer(1));
 
     test('primero bloquea el perfil y cuenta las pendientes DESPUÉS de escribir la lección', async () => {
         lecciónNueva();
         pool.responder(/UPDATE perfiles/, { rows: [{ xp: 150 }] });
         const r = await registrar('completar');
-        assert.deepEqual(r, { xpTotal: 150, cursoCompletado: false });
-        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'UPDATE', 'SELECT', 'COMMIT']);
+        assert.deepEqual(r, { xpTotal: 150, cursoAprobado: false, cursoCompletado: false });
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'UPDATE', 'UPDATE', 'SELECT', 'COMMIT']);
         assert.match(pool.llamadas[1].sql, /FROM perfiles WHERE id = \$1 FOR NO KEY UPDATE/);
         assert.deepEqual(pool.llamadas[1].params, ['p1']);
         assert.deepEqual(pool.llamadas[2].params, ['p1', 'e1']);
         assert.deepEqual(pool.llamadas[3].params, [50, 'p1']);
-        assert.deepEqual(pool.llamadas[4].params, ['p1', 'c1']);
+        assert.match(pool.llamadas[4].sql, /clases_desde_aviso \+ 1/);
+        assert.deepEqual(pool.llamadas[5].params, ['p1', 'c1']);
         assert.equal(llamada(/INSERT INTO progreso_cursos/), undefined);
         assert.equal(liberados, 1);
     });
     test('sin pendientes cierra el curso en la misma transacción', async () => {
         lecciónNueva();
         pool.responder(/UPDATE perfiles/, { rows: [{ xp: 150 }] });
-        quedanPendientes(0);
-        assert.deepEqual(await registrar('completar'), { xpTotal: 150, cursoCompletado: true });
-        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'UPDATE', 'SELECT', 'INSERT', 'COMMIT']);
+        quedanSinHacer(0);
+        assert.deepEqual(await registrar('completar'), { xpTotal: 150, cursoAprobado: true, cursoCompletado: true });
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'UPDATE', 'UPDATE', 'SELECT', 'INSERT', 'COMMIT']);
         assert.deepEqual(llamada(/INSERT INTO progreso_cursos/).params, ['p1', 'c1']);
         assert.match(llamada(/INSERT INTO progreso_cursos/).sql, /ON CONFLICT \(perfil_id, curso_id\) DO NOTHING/);
     });
@@ -156,18 +157,25 @@ describe('CursoRepository.registrarProgresoLeccion', () => {
     test('recuperar XP de una omitida y cerrar el curso', async () => {
         pool.responder(/SET omitida = false/, { rows: [{ id: 'x' }] });
         pool.responder(/UPDATE perfiles/, { rows: [{ xp: 80 }] });
-        quedanPendientes(0);
-        assert.deepEqual(await registrar('recuperar'), { xpTotal: 80, cursoCompletado: true });
-        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'UPDATE', 'UPDATE', 'SELECT', 'INSERT', 'COMMIT']);
+        quedanSinHacer(0);
+        assert.deepEqual(await registrar('recuperar'), { xpTotal: 80, cursoAprobado: true, cursoCompletado: true });
+        assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'UPDATE', 'UPDATE', 'UPDATE', 'SELECT', 'INSERT', 'COMMIT']);
     });
     test('omitir: inserta la omisión (sin XP) y cierra el curso', async () => {
-        quedanPendientes(0);
-        assert.deepEqual(await registrar('omitir'), { xpTotal: undefined, cursoCompletado: true });
+        quedanSinHacer(0, 1);
+        assert.deepEqual(await registrar('omitir'), { xpTotal: undefined, cursoAprobado: true, cursoCompletado: false });
         assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'INSERT', 'SELECT', 'INSERT', 'COMMIT']);
-        assert.match(pool.llamadas[2].sql, /VALUES \(\$1, \$2, true, true\)/);
+        assert.match(pool.llamadas[2].sql, /VALUES \(\$1, \$2, true, true, \$3, now\(\)\)/);
+        assert.deepEqual(pool.llamadas[2].params, ['p1', 'e1', 'salteada']);
+    });
+    test('reomitir: reinicia el contador y guarda el motivo nuevo, sin contar como lección hecha', async () => {
+        await repo.registrarProgresoLeccion({ ...base, accion: 'reomitir', motivo: 'noMeSalio' });
+        assert.match(pool.llamadas[2].sql, /SET clases_desde_aviso = 0/);
+        assert.deepEqual(pool.llamadas[2].params, ['p1', 'e1', 'noMeSalio']);
+        assert.equal(llamada(/clases_desde_aviso \+ 1/), undefined);
     });
     test('acción ninguna: no escribe la lección, pero cierra un curso que había quedado abierto', async () => {
-        quedanPendientes(0);
+        quedanSinHacer(0);
         await registrar('ninguna');
         assert.deepEqual(verbos(), ['BEGIN', 'SELECT', 'SELECT', 'INSERT', 'COMMIT']);
         assert.equal(llamada(/progreso_ejercicios \(/), undefined);
@@ -175,14 +183,14 @@ describe('CursoRepository.registrarProgresoLeccion', () => {
     test('si el XP ya estaba reclamado: xpTotal null, no suma XP ni cierra el curso', async () => {
         for (const accion of ['completar', 'recuperar']) {
             pool.llamadas.length = 0;
-            assert.deepEqual(await registrar(accion), { xpTotal: null, cursoCompletado: false });
-            assert.equal(llamada(/UPDATE perfiles SET xp|AS pendientes|progreso_cursos/), undefined);
+            assert.deepEqual(await registrar(accion), { xpTotal: null, cursoAprobado: false, cursoCompletado: false });
+            assert.equal(llamada(/UPDATE perfiles SET xp|AS sin_hacer|progreso_cursos|clases_desde_aviso/), undefined);
             assert.equal(verbos().at(-1), 'COMMIT');
         }
     });
     test('si falla el cierre del curso: ROLLBACK, libera el cliente y lanza el error traducido', async () => {
         lecciónNueva();
-        quedanPendientes(0);
+        quedanSinHacer(0);
         pool.responder(/INSERT INTO progreso_cursos/, errorBD('08006'));
         await assert.rejects(() => registrar('completar'), { message: M.REGISTRAR_PROGRESO_XP });
         assert.equal(verbos().at(-1), 'ROLLBACK');

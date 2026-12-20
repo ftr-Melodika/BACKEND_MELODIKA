@@ -1,9 +1,10 @@
 import status from "http-status-codes";
 import { Router } from "express";
 import { cursoService } from "../services/cursoService.js";
+import { pendienteService } from "../services/pendienteService.js";
 import verificarToken from "../../../compartido/middlewares/authMiddleware.js";
 import { catchAsync } from "../../../compartido/catchAsync.js";
-import { validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida } from "../validadores/validarDatosCurso.js";
+import { validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida, validarMotivo } from "../validadores/validarDatosCurso.js";
 
 const router = Router();
 
@@ -52,6 +53,33 @@ router.get("/perfil/:perfilId/progreso", verificarToken, validarPerfilIdCurso, c
     });
 }));
 
+// GET: Lecciones salteadas que quedaron pendientes
+router.get("/perfil/:perfilId/pendientes", verificarToken, validarPerfilIdCurso, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cursos']
+       #swagger.summary = 'Lecciones pendientes (las más viejas primero)' */
+    const pendientes = await pendienteService.listar(req.user.id, req.params.perfilId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Pendientes obtenidas exitosamente.",
+        data: pendientes
+    });
+}));
+
+// POST: «Más tarde» en el aviso de una pendiente
+router.post("/perfil/:perfilId/pendientes/:leccionId/posponer", verificarToken, validarPerfilIdCurso, validarLeccionId, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cursos']
+       #swagger.summary = 'Posponer el aviso de una lección pendiente (vuelve a avisar en 3 lecciones)' */
+    const { perfilId, leccionId } = req.params;
+    const resultado = await pendienteService.posponer(req.user.id, perfilId, leccionId);
+
+    return res.status(status.OK).json({
+        success: true,
+        message: "Te lo recordamos más adelante.",
+        data: resultado
+    });
+}));
+
 // GET: Detalle de un curso con sus lecciones
 router.get("/perfil/:perfilId/curso/:cursoId", verificarToken, validarPerfilIdCurso, validarCursoId, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
@@ -70,18 +98,19 @@ router.get("/perfil/:perfilId/curso/:cursoId", verificarToken, validarPerfilIdCu
 }));
 
 // POST: Completar una lección
-router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", verificarToken, validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida, catchAsync(async (req, res) => {
+router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", verificarToken, validarPerfilIdCurso, validarCursoId, validarLeccionId, validarOmitida, validarMotivo, catchAsync(async (req, res) => {
     /* #swagger.tags = ['Cursos']
        #swagger.summary = 'Completar lección / ejercicio'
-       #swagger.description = 'Body opcional: { "omitida": true } saltea la lección: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez. Errores: 403 si el curso o la lección están bloqueados; 400 con codigo "LECCION_YA_COMPLETADA" si el XP ya estaba reclamado.' */
+       #swagger.description = 'Body opcional: { "omitida": true, "motivo": "salteada" | "noMeSalio" } saltea la lección y la deja pendiente: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez. Errores: 403 si el curso o la lección están bloqueados; 400 con codigo "LECCION_YA_COMPLETADA" si el XP ya estaba reclamado.' */
     
     const authId = req.user.id;
     const { perfilId, cursoId, leccionId } = req.params;
 
     // Express deja req.body en undefined cuando el POST no trae body
     const omitir = req.body?.omitida === true;
+    const motivo = req.body?.motivo;
 
-    const resultado = await cursoService.completarLeccion(authId, perfilId, cursoId, leccionId, { omitir });
+    const resultado = await cursoService.completarLeccion(authId, perfilId, cursoId, leccionId, { omitir, ...(motivo && { motivo }) });
 
     return res.status(status.OK).json({
         success: true,
@@ -90,6 +119,7 @@ router.post("/perfil/:perfilId/curso/:cursoId/lecciones/:leccionId/completar", v
             xpGanada: resultado.xpGanada,
             xpTotal: resultado.xpTotal,
             cursoCompletado: resultado.cursoCompletado,
+            cursoAprobado: resultado.cursoAprobado,
             omitida: resultado.omitida
         }
     });

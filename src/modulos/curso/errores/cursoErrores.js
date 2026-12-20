@@ -21,6 +21,7 @@ export function mapCursoError(error) {
     switch (error.message) {
         case "Curso no encontrado.":
         case "Ejercicio no encontrado.":
+        case "La lección no está pendiente.":
             codigoEstado = status.NOT_FOUND;
             mensajeUsuario = error.message;
             break;

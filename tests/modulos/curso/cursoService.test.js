@@ -37,7 +37,7 @@ for (const m of metodos) {
     CursoRepositoryFalso.prototype[m] = function (...args) { llamadas.push([m, ...args]); return repo[m](...args); };
 }
 const url = (p) => new URL(p, import.meta.url).href;
-const ACCION_LECCION = { COMPLETAR: 'completar', RECUPERAR: 'recuperar', OMITIR: 'omitir', NINGUNA: 'ninguna' };
+const ACCION_LECCION = { COMPLETAR: 'completar', RECUPERAR: 'recuperar', OMITIR: 'omitir', REOMITIR: 'reomitir', NINGUNA: 'ninguna' };
 mock.module(url('../../../src/modulos/curso/repositories/cursoRepository.js'), {
     defaultExport: CursoRepositoryFalso,
     namedExports: { ACCION_LECCION },
@@ -155,7 +155,7 @@ test('obtenerDetalleCurso: estados de lecciones, omitidas, totales y curso compl
     ];
     const r = await servicio.obtenerDetalleCurso('a', 1, 5);
     assert.equal(r.nombre, 'C1');
-    assert.equal(r.completado, true);
+    assert.deepEqual([r.aprobado, r.completado, r.pendientes], [true, false, 1]);
     assert.equal(r.totalLecciones, 4);
     assert.equal(r.leccionesCompletadas, 2);
     assert.deepEqual(r.lecciones.map((l) => [l.completado, l.desbloqueado, l.omitida]), [
@@ -220,7 +220,7 @@ test('completarLeccion: la primera lección da XP y devuelve el XP total nuevo',
     prepararCurso();
     repo.registrarProgresoLeccion = async () => ({ xpTotal: 110, cursoCompletado: false });
     const r = await servicio.completarLeccion('a', 5, 1, 11);
-    assert.deepEqual(r, { xpGanada: 10, xpTotal: 110, cursoCompletado: false, omitida: false });
+    assert.deepEqual(r, { xpGanada: 10, xpTotal: 110, cursoCompletado: false, cursoAprobado: undefined, omitida: false });
     assert.deepEqual(guardado(), { perfilId: 5, cursoId: 1, ejercicioId: 11, accion: 'completar', xpGanada: 10 });
 });
 
@@ -254,7 +254,7 @@ test('completarLeccion: reclamar una lección ya completada lanza "Ya habías re
 test('completarLeccion: omitir una lección nueva registra la omisión sin XP', async () => {
     prepararCurso();
     const r = await servicio.completarLeccion('a', 5, 1, 11, { omitir: true });
-    assert.deepEqual(r, { xpGanada: 0, xpTotal: 100, cursoCompletado: false, omitida: true });
+    assert.deepEqual(r, { xpGanada: 0, xpTotal: 100, cursoCompletado: false, cursoAprobado: undefined, omitida: true });
     assert.equal(guardado().accion, 'omitir');
     assert.equal(guardado().ejercicioId, 11);
 });
@@ -277,14 +277,14 @@ test('completarLeccion: omitir una ya omitida devuelve omitida true y no escribe
     prepararCurso({ completados: [{ ejercicio_id: 11, omitida: true }] });
     const r = await servicio.completarLeccion('a', 5, 1, 11, { omitir: true });
     assert.equal(r.omitida, true);
-    assert.equal(guardado().accion, 'ninguna');
+    assert.equal(guardado().accion, 'reomitir');
 });
 
 test('completarLeccion: completar una omitida recupera el XP una sola vez', async () => {
     prepararCurso({ completados: [{ ejercicio_id: 11, omitida: true }] });
     repo.registrarProgresoLeccion = async () => ({ xpTotal: 110, cursoCompletado: false });
     const r = await servicio.completarLeccion('a', 5, 1, 11);
-    assert.deepEqual(r, { xpGanada: 10, xpTotal: 110, cursoCompletado: false, omitida: false });
+    assert.deepEqual(r, { xpGanada: 10, xpTotal: 110, cursoCompletado: false, cursoAprobado: undefined, omitida: false });
     assert.deepEqual(guardado(), { perfilId: 5, cursoId: 1, ejercicioId: 11, accion: 'recuperar', xpGanada: 10 });
 });
 
@@ -316,7 +316,7 @@ test('completarLeccion: el cierre del curso lo decide el repositorio, dentro de 
     prepararCurso({ completados: hechos(11) });
     repo.registrarProgresoLeccion = async () => ({ xpTotal: 120, cursoCompletado: true });
     const r = await servicio.completarLeccion('a', 5, 1, 12);
-    assert.deepEqual(r, { xpGanada: 20, xpTotal: 120, cursoCompletado: true, omitida: false });
+    assert.deepEqual(r, { xpGanada: 20, xpTotal: 120, cursoCompletado: true, cursoAprobado: undefined, omitida: false });
     assert.equal(llamadas.some((l) => l[0] === 'registrarCursoCompletado'), false, 'no hay una segunda escritura aparte');
 });
 
@@ -351,6 +351,25 @@ test('completarLeccion: con progreso en el curso no se lo bloquea', async () => 
     prepararCurso({ completados: hechos(11) });
     repo.registrarProgresoLeccion = async () => ({ xpTotal: 120, cursoCompletado: false });
     assert.equal((await servicio.completarLeccion('a', 5, 3, 12)).xpGanada, 20);
+});
+
+// ---------- pendientes ----------
+test('completarLeccion: al omitir pasa el motivo al repositorio', async () => {
+    prepararCurso();
+    await servicio.completarLeccion('a', 5, 1, 11, { omitir: true, motivo: 'noMeSalio' });
+    assert.equal(guardado().motivo, 'noMeSalio');
+});
+
+test('un curso aprobado con omitidas no está completado, desbloquea el siguiente y no vuelve a ser el actual', async () => {
+    repo.obtenerCursos = async () => cursos3;
+    repo.obtenerProgresoCursos = async () => [{ curso_id: 1 }];
+    repo.obtenerTodosLosEjerciciosConCurso = async () => [{ id: 11, cursoId: 1, titulo: 'A' }];
+    repo.obtenerTodosLosEjerciciosCompletados = async () => [{ ejercicio_id: 11, omitida: true }];
+    const r = await servicio.resumirProgreso(5);
+    assert.deepEqual([r.cursos[0].aprobado, r.cursos[0].completado, r.cursos[0].pendientes], [true, false, 1]);
+    assert.equal(r.cursos[1].desbloqueado, true);
+    assert.equal(r.cursoActual.id, 2);
+    assert.equal(r.cursosCompletados, 0);
 });
 
 // ---------- completarCurso ----------
@@ -398,7 +417,7 @@ test('resumirProgreso calcula totales, porcentaje, próxima lección y curso act
     assert.equal(r.totalCursos, 3);
     const [c1, c2, c3] = r.cursos;
     assert.deepEqual(c1, {
-        id: 1, nombre: 'C1', nivel: 'Basico', completado: true, desbloqueado: true,
+        id: 1, nombre: 'C1', nivel: 'Basico', completado: true, aprobado: true, pendientes: 0, desbloqueado: true,
         totalLecciones: 2, leccionesCompletadas: 2, porcentaje: 100, proximaLeccion: null,
     });
     assert.equal(c2.porcentaje, 25);

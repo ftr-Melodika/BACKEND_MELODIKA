@@ -1972,6 +1972,79 @@
         }
       }
     },
+    "/api/cursos/perfil/{perfilId}/pendientes": {
+      "get": {
+        "tags": [
+          "Cursos"
+        ],
+        "summary": "Lecciones pendientes (las más viejas primero)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "perfilId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/cursos/perfil/{perfilId}/pendientes/{leccionId}/posponer": {
+      "post": {
+        "tags": [
+          "Cursos"
+        ],
+        "summary": "Posponer el aviso de una lección pendiente (vuelve a avisar en 3 lecciones)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "perfilId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "leccionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "example": "any"
+                  },
+                  "omitida": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cursos/perfil/{perfilId}/curso/{cursoId}": {
       "get": {
         "tags": [
@@ -2010,7 +2083,7 @@
           "Cursos"
         ],
         "summary": "Completar lección / ejercicio",
-        "description": "Body opcional: { \"omitida\": true } saltea la lección: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez. Errores: 403 si el curso o la lección están bloqueados; 400 con codigo \"LECCION_YA_COMPLETADA\" si el XP ya estaba reclamado.",
+        "description": "Body opcional: { \"omitida\": true, \"motivo\": \"salteada\" | \"noMeSalio\" } saltea la lección y la deja pendiente: desbloquea la siguiente sin dar XP. Si después se llama sin omitida, gana el XP una sola vez. Errores: 403 si el curso o la lección están bloqueados; 400 con codigo \"LECCION_YA_COMPLETADA\" si el XP ya estaba reclamado.",
         "parameters": [
           {
             "name": "perfilId",
@@ -2040,6 +2113,23 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "example": "any"
+                  },
+                  "omitida": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2072,6 +2162,23 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "example": "any"
+                  },
+                  "omitida": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
           }
         }
       }
