@@ -104,6 +104,7 @@ Si una tarea es larga o pesada (toca muchos archivos, tiene partes independiente
 - Leer el código existente antes de editar y seguir su estilo.
 - Cambios mínimos y enfocados en lo pedido.
 - Documentar los cambios relevantes (funcionalidad, endpoints, comportamiento o base de datos) en `ACTUALIZACIONES.md` en una entrada por tarea —sin anotar cada edición menor— con lo más nuevo arriba, fecha y hora, y aclarando si requiere migración o cambios en el frontend.
+- Lo que queda por hacer va en `PENDIENTES.md` (no en `ACTUALIZACIONES.md`); al resolverlo, se borra de ahí y se cuenta en `ACTUALIZACIONES.md`.
 - No hacer commits ni tocar `.env` salvo que se pida.
 - Ante ambigüedad, preguntar.
 - **Skills del repo** (`.claude/skills/`, recetas paso a paso que se abren al hacer esa tarea): `endpoint-nuevo` (crear un endpoint o cambiar lo que recibe o devuelve) y `dividir-en-subagentes` (repartir una tarea larga). Si cambia una regla de este CLAUDE.md que la skill repite, actualizar también la skill. Las skills de plugins (claude-mem, expo) siguen las reglas de este CLAUDE.md: si una dice otra cosa (por ejemplo, delegar todo en subagentes, hacer commit o push), manda este archivo. `do`, `build`, `release` y `babysit` (de claude-mem) se usan solo si lo pido.

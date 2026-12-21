@@ -1,6 +1,6 @@
 # Actualizaciones
 
-Lo más nuevo va arriba. Cada entrada lleva fecha y hora.
+Lo más nuevo va arriba. Cada entrada lleva fecha y hora. Lo que falta hacer está en `PENDIENTES.md`.
 
 ## 2026-12-20 12:04 · Lecciones salteadas como pendientes
 
@@ -251,7 +251,7 @@ Donde los dos trabajos resolvían lo mismo quedó la versión de `main`: borrado
 ## 2026-12-02 15:24 · Prueba completa con cuentas reales
 - Se probó contra Supabase con 2 cuentas de prueba (ya borradas, sin datos sobrantes): sesión y logout, perfiles, cursos y lecciones, canciones, amistades, grupos, mensajes y rankings.
 - Resultado: sin errores 500. Crear 6 perfiles a la vez deja exactamente 4. Completar la última lección dos veces a la vez paga el XP una sola vez. Tras el logout, `/refresh` con ese token da 401 y las otras sesiones siguen vivas. La racha vencida se muestra en 0 sin modificar la base.
-- Hallazgo pendiente: ver la sección Pendiente.
+- Hallazgo pendiente: ver `PENDIENTES.md`.
 
 ## 2026-12-02 15:15 · Cerrar sesión de verdad (nuevo endpoint)
 - `POST /api/cuentas/logout`: invalida el refresh token en Supabase, así `/refresh` deja de funcionar con él.
@@ -273,29 +273,3 @@ Donde los dos trabajos resolvían lo mismo quedó la versión de `main`: borrado
 - **Atómico:** crear perfil (máximo 4 aunque se toque dos veces rápido) y completar lección (lección + cierre de curso juntos). Transacciones unificadas en `enTransaccion`.
 - **Rachas:** se calculan al leer (0 si venció) y ya no se hace un `UPDATE` en cada lectura. El número que ve la app es el mismo.
 - Rutas, campos y respuestas de éxito sin cambios. Sin migraciones.
-
-## Pendiente
-- Probar denunciar y bloquear en dos celulares (por la API ya se probó el 08/12; el mail de aviso no).
-- Eliminar la cuenta desde la web: configurar la plantilla Magic Link, probar con cuentas reales y cargar la dirección en Play Console (`docs/despliegue.md`).
-- Al publicar en Render, mails de denuncias y consultas (el código ya está): crear una contraseña de aplicación en el Gmail que envía (https://myaccount.google.com/apppasswords, pide verificación en dos pasos), cargar `SMTP_USER`, `SMTP_PASS` y, si los recibe otra casilla, `MAIL_DESTINO`, y hacer una denuncia de prueba para ver que llegue.
-- Después de eso, activar el script que borra los mails de denuncias (`docs/moderacion.md`).
-- Denunciar grupos (nombre, foto, descripción): para después.
-- Redactar `docs/legal/` antes de publicar.
-- Si se suman mensajes sin texto (foto, audio), cambiar cómo se detecta un mensaje eliminado: hoy es "contenido vacío" (`grupo/helpers/mensajeEliminado.js`).
-- Vigilar las dependencias entre módulos para que no terminen en círculo a medida que la app crezca.
-- Confirmar de oído: tempos de Horse With No Name, Será, El fantasma y Cuando no estás, y compases de When I Was Your Man.
-- Probar los mensajes eliminados con dos celulares.
-- Confirmar el backend publicado (`https://api.melodika.app`).
-
-### Pendiente de la optimización (08/12)
-- Probar en el celular el cambio de contraseña, el borrado de foto, género y país y la campanita.
-- Probar los correos: confirmar cuenta, recuperar contraseña, eliminar desde la web, denuncia y contacto.
-- Controles que todavía se hacen fuera de la transacción: invitar al ranking en "solo admins", enviar solicitud mientras te bloquean y "son amigos" al agregar miembros. La ventana es de milisegundos.
-- Eliminar la cuenta desde la web: una respuesta ilegible de Supabase se informa como enlace vencido, y una sesión abierta puede seguir respondiendo hasta 60 s.
-- Revisar en el panel de Supabase (Authentication → Email → "Email OTP Expiration") que el enlace no dure más de 70 minutos.
-- Probar en Swagger `PUT /api/perfiles/:id` con un nombre ofensivo igual al guardado (200) y con uno distinto (400).
-- Probar desde la app: en un perfil con nombre ofensivo viejo, cambiar la foto y que se guarde.
-- Probar la eliminación desde la web (con su propio enlace ya se probó y borra): con un enlace de confirmar cuenta o de recuperar contraseña no borra y muestra un error ("Este enlace no sirve…" o "El enlace venció…", según cómo lo rechace Supabase).
-- Sacar las fotos en base64 de las listas y paginar los listados.
-- Límite de intentos propio en inicio de sesión y recuperación: se decidió no hacerlo por ahora.
-- Confirmar en Render que la versión de Node sea la 22 y que el despliegue termine bien tras este push.
