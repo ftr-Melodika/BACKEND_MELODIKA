@@ -2,6 +2,12 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora. Lo que falta hacer está en `PENDIENTES.md`.
 
+## 2026-12-21 · `npm start` vigila solo `src/` y `.env`
+
+- **Antes:** `--watch` también detectaba "cambios" en archivos de `node_modules` (por ejemplo `pg-types` o `iconv-lite`) y reiniciaba el servidor solo. Si un pedido de la app caía en ese momento, se veía "Tuvimos un problema de nuestro lado".
+- **Ahora:** `node --use-system-ca --watch-path=src --watch-path=.env src/index.js`. Se reinicia solo al cambiar código de `src/` o el `.env`.
+- Sin migración ni cambios en el frontend. Hay que cortar y volver a correr `npm start` para que tome el cambio.
+
 ## 2026-12-20 12:04 · Lecciones salteadas como pendientes
 
 **⚠️ Requiere migración antes de usar el backend nuevo:** `npm run migrar -- 024_lecciones_pendientes.sql`. Sin ella, completar u omitir una lección falla. También hay que correrla antes de publicar en Render.
