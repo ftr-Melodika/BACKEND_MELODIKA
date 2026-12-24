@@ -22,7 +22,7 @@ const avisarDenuncia = async (denunciaId, { tipo, contenido, motivo, detalle }) 
                 `Detalle: ${detalle ?? '-'}`,
                 ...(contenido ? ['', 'Texto denunciado:', contenido] : []),
                 '',
-                'Cómo revisarla: docs/moderacion.md',
+                'Cómo revisarla: MDs/moderacion.md',
             ].join('\n'),
         });
     } catch {

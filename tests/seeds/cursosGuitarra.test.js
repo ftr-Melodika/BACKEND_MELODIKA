@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CURSOS } from '../../src/database/seeds/cursosGuitarra.js';
 import { CANCIONES } from '../../src/database/seeds/canciones.js';
 
-// Valores esperados escritos a mano desde docs/temario-definitivo.md
+// Valores esperados escritos a mano desde MDs/temario-definitivo.md
 const clase = (curso, n) => CURSOS[curso - 1].lecciones[n - 1];
 const consignasDe = (curso, n) => clase(curso, n).practica.consignas;
 const cancionDe = (id) => CANCIONES.find((c) => c.id === id);

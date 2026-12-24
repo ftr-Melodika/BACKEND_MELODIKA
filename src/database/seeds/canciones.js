@@ -109,7 +109,7 @@ const CANCIONES_BASE = [
     consejo: 'Solo dos acordes, Em y D: un golpe hacia abajo por tiempo y cambiá de acorde en cada compás.',
   },
   {
-    // Curso 7 (docs/temario-definitivo.md): solo el estribillo, en La – Mim (medio tono más abajo que la
+    // Curso 7 (MDs/temario-definitivo.md): solo el estribillo, en La – Mim (medio tono más abajo que la
     // grabación, que está en Si♭). Un compás de 4 tiempos por acorde y un solo golpe ↓ por compás.
     // Sin letra. A CONFIRMAR con la grabación: los compases por acorde y el tempo de 128 BPM.
     id: 'sera', titulo: 'Será', artista: 'Las Pelotas', bpm: 128, capo: 0, // A CONFIRMAR

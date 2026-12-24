@@ -1,5 +1,5 @@
 // Borra solos los mails de denuncias a los 90 días. Se pega en https://script.google.com con la cuenta de
-// Gmail que recibe los avisos (los pasos están en docs/moderacion.md). No corre en el backend.
+// Gmail que recibe los avisos (los pasos están en MDs/moderacion.md). No corre en el backend.
 //
 // Gmail vacía la papelera a los 30 días: se mandan ahí a los 59 para no pasar de 90 en total.
 

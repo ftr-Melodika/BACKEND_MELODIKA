@@ -4,14 +4,14 @@ Lo que falta hacer o probar en el backend. Cuando algo se resuelve, se borra de 
 
 ## Antes de publicar en Render
 - Correr la migración `024_lecciones_pendientes.sql` en la base, si todavía no se corrió (`npm run migrar -- 024_lecciones_pendientes.sql`). Sin ella, completar u omitir una lección falla.
-- Cargar en Render las variables del `.env`: `SUPABASE_SERVICE_KEY` (nueva desde el 15/12), `SMTP_USER`, `SMTP_PASS` y, si los recibe otra casilla, `MAIL_DESTINO` (`docs/despliegue.md`).
+- Cargar en Render las variables del `.env`: `SUPABASE_SERVICE_KEY` (nueva desde el 15/12), `SMTP_USER`, `SMTP_PASS` y, si los recibe otra casilla, `MAIL_DESTINO` (`MDs/despliegue.md`).
 - Mails de denuncias y consultas (el código ya está): crear una contraseña de aplicación en el Gmail que envía (https://myaccount.google.com/apppasswords, pide verificación en dos pasos) y hacer una denuncia de prueba para ver que llegue.
-- Después de eso, activar el script que borra los mails de denuncias (`docs/moderacion.md`).
+- Después de eso, activar el script que borra los mails de denuncias (`MDs/moderacion.md`).
 - Confirmar que la versión de Node sea la 22 y que el despliegue termine bien.
 - Confirmar que el backend publicado responde en `https://api.melodika.app`.
 - Revisar en el panel de Supabase (Authentication → Email → "Email OTP Expiration") que el enlace no dure más de 70 minutos.
-- Eliminar la cuenta desde la web: configurar la plantilla Magic Link y cargar la dirección en Play Console (`docs/despliegue.md`).
-- Redactar `docs/legal/politica-privacidad.md` y `docs/legal/terminos.md` (hoy dicen "Pendiente de redactar").
+- Eliminar la cuenta desde la web: configurar la plantilla Magic Link y cargar la dirección en Play Console (`MDs/despliegue.md`).
+- Redactar `MDs/legal/politica-privacidad.md` y `MDs/legal/terminos.md` (hoy dicen "Pendiente de redactar").
 
 ## Pruebas con celulares y correos reales
 - Denunciar y bloquear en dos celulares (por la API ya se probó el 08/12; el mail de aviso no).

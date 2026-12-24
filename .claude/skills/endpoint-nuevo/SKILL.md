@@ -11,7 +11,7 @@ Capas: `controllers → services → repositories`, todo dentro de `src/modulos/
 - Es algo nuevo: confirmar con AskUserQuestion la ruta, el método, qué recibe, qué devuelve y qué errores tiene, salvo que ya lo hayan pedido explícitamente. Si cambia una ruta o un campo existente, preguntar siempre.
 - Si hace falta saber cómo lo va a usar la app (qué campos lee, qué manda), preguntarle al chat de FRONTEND_MELODIKA (CLAUDE.md §3), sin pedir permiso.
 - Buscar qué se puede reutilizar: validadores de `src/compartido/validacion/`, helpers del módulo y `src/compartido/errores/erroresComunes.js`.
-- Si se trata de cursos o lecciones, leer antes `docs/temario-definitivo.md`.
+- Si se trata de cursos o lecciones, leer antes `MDs/temario-definitivo.md`.
 
 ## 1. Migración (solo si cambian tablas)
 - Archivo nuevo `src/database/migrations/NNN_descripcion.sql` con el número siguiente al último (`ls src/database/migrations`). Actualizar en CLAUDE.md §10 cuál es el último.
@@ -49,7 +49,7 @@ Capas: `controllers → services → repositories`, todo dentro de `src/modulos/
 ## 8. Probar y documentar
 - `npm run swagger` para regenerar `swagger-output.json`.
 - Probar en `http://localhost:3000/api-docs` con un token de `/api/cuentas/login`, incluido un caso de error.
-- Entrada en `ACTUALIZACIONES.md`: qué cambió, si requiere migración (y el comando `npm run migrar -- NNN_x.sql`) y qué tiene que hacer el frontend.
+- Entrada en `MDs/ACTUALIZACIONES.md`: qué cambió, si requiere migración (y el comando `npm run migrar -- NNN_x.sql`) y qué tiene que hacer el frontend.
 
 ## 9. Avisar
 - Mandarle al chat de FRONTEND_MELODIKA, por SendMessage y sin que lo pida, la ruta, el método, el body, la forma de `data` y los `codigo` de error.

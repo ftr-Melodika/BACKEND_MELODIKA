@@ -2,6 +2,13 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora. Lo que falta hacer está en `PENDIENTES.md`.
 
+## 2026-12-24 17:22 · Documentos ordenados en `MDs/` e informe de pruebas unificado
+
+- Los `.md` de la raíz y de `docs/` pasaron a `MDs/` (los legales, a `MDs/legal/`). En `docs/` quedan `esquema-base.sql` y `borrar-mails-denuncias.gs`. `CLAUDE.md` y las skills no se movieron: dejarían de cargarse.
+- Rutas actualizadas en `CLAUDE.md`, skills, `render.yaml`, comentarios del código y el texto del mail de denuncia. Las entradas viejas de este archivo conservan las rutas de su momento.
+- `MDs/INFORME_PRUEBAS.md`: lista única de pruebas de la app y el backend (3 al 24/12).
+- Sin migración ni cambios de rutas o respuestas. El frontend ordena sus documentos del mismo modo.
+
 ## 2026-12-21 · `npm start` vigila solo `src/` y `.env`
 
 - **Antes:** `--watch` también detectaba "cambios" en archivos de `node_modules` (por ejemplo `pg-types` o `iconv-lite`) y reiniciaba el servidor solo. Si un pedido de la app caía en ese momento, se veía "Tuvimos un problema de nuestro lado".

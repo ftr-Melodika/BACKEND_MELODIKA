@@ -1,7 +1,7 @@
 // Archivo: src/database/seeds/cursosGuitarra.js
 // Contenido de los cursos de guitarra. Lo carga seedCursos.js.
 //
-// Fuente: docs/temario-definitivo.md (13 cursos, diseñados clase por clase). Reglas que se
+// Fuente: MDs/temario-definitivo.md (13 cursos, diseñados clase por clase). Reglas que se
 // cumplen en todas las clases:
 // - Los textos en pantalla nunca dicen "la app".
 // - Sin videos por ahora: las clases que eran solo video (12.1 y 13.1 del temario) no se cargan y las que
