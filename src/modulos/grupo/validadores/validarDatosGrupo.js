@@ -126,7 +126,7 @@ const validarDatosAgregarMiembros = (req, res, next) => {
         return rechazar(res, "Elegí al menos una persona para agregar.");
     }
     const propio = String(req.params.id).toLowerCase();
-    if (miembroIds.some(id => String(id).toLowerCase() === propio)) {
+    if (miembroIds.some(id => typeof id === 'string' && id.toLowerCase() === propio)) {
         return rechazar(res, "Ya sos parte del grupo.");
     }
     const error = validarMiembroIds(miembroIds, req.params.id);

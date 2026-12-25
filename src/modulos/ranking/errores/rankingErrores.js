@@ -1,8 +1,6 @@
 import status from "http-status-codes";
-import { crearMapperModulo, traducirErrorMembresiaGrupo, ERROR_AL_PROCESAR } from "../../../compartido/errores/erroresComunes.js";
+import { caso, crearMapperModulo, traducirErrorMembresiaGrupo, ERROR_AL_PROCESAR } from "../../../compartido/errores/erroresComunes.js";
 import { MENSAJES_ERROR_DB } from "../../../compartido/errores/mensajesErrorDB.js";
-
-const caso = (codigoEstado, mensajeUsuario) => ({ codigoEstado, mensajeUsuario });
 
 export const mapRankingError = crearMapperModulo({
     mensajeFilaInexistente: "No se pudo completar la operación: el perfil o el grupo indicado no existe.",

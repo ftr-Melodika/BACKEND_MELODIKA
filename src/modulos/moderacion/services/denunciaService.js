@@ -1,5 +1,6 @@
 import DenunciaRepository from '../repositories/denunciaRepository.js';
 import perfilService from '../../perfil/services/perfilService.js';
+import { exigirPerfilActivo } from '../../perfil/helpers/exigirPerfilActivo.js';
 import grupoService from '../../grupo/services/grupoService.js';
 import { esMensajeEliminado } from '../../grupo/helpers/mensajeEliminado.js';
 import { enviarMail } from '../../../compartido/enviarMail.js';
@@ -58,10 +59,7 @@ class DenunciaService {
 
     async denunciarPerfil(authId, perfilId, otroId, { motivo, detalle }) {
         const { cuenta } = await perfilService.validarAccesoPerfil(authId, perfilId);
-        const otro = await perfilService.obtenerPorId(otroId);
-        if (!otro || otro.activo !== true) {
-            throw new Error("El perfil no existe");
-        }
+        const otro = exigirPerfilActivo(await perfilService.obtenerPorId(otroId));
         if (otro.cuentaId === cuenta.id) {
             throw new Error("No podés denunciarte a vos mismo");
         }

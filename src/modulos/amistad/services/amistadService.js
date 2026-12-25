@@ -1,6 +1,7 @@
 import AmistadRepository from '../repositories/amistadRepository.js';
 import { cursoService } from '../../curso/services/cursoService.js';
 import perfilService from '../../perfil/services/perfilService.js';
+import { exigirPerfilActivo } from '../../perfil/helpers/exigirPerfilActivo.js';
 import bloqueoService from '../../moderacion/services/bloqueoService.js';
 import invitacionAmistadService from './invitacionAmistadService.js';
 import { describirRelacion, ESTADO_ACEPTADA, ESTADO_RECHAZADA, RELACION_AMIGOS } from '../helpers/relacionAmistad.js';
@@ -46,11 +47,7 @@ class AmistadService {
     }
 
     async _obtenerPerfilActivo(perfilId) {
-        const perfil = await perfilService.obtenerPorId(perfilId);
-        if (!perfil || perfil.activo !== true) {
-            throw new Error("El perfil no existe");
-        }
-        return perfil;
+        return exigirPerfilActivo(await perfilService.obtenerPorId(perfilId));
     }
 
     async _obtenerAmistad(amistadId) {

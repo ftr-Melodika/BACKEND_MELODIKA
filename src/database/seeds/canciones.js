@@ -86,7 +86,7 @@ const CANCIONES_BASE = [
   },
   {
     id: 'creep', titulo: 'Creep', artista: 'Radiohead', bpm: 92, capo: 0,
-    progresion: conRasgueo('DDUUDDUD', ['G', 'B7', 'C', 'Cm']),
+    progresion: conRasgueo('DDUUDDUD', ['G', 'G', 'B7', 'B7', 'C', 'C', 'Cm', 'Cm']), // dos compases por acorde
     consejo: 'Cm lleva cejilla en el traste 3. De C a Cm la mano sube por el mástil.',
   },
   {
@@ -96,7 +96,7 @@ const CANCIONES_BASE = [
   },
   {
     id: 'stand-by-me', titulo: 'Stand By Me', artista: 'Ben E. King', bpm: 118, capo: 2,
-    progresion: conRasgueo('DUXUDUXU', ['G', 'Em', 'C', 'D']),
+    progresion: conRasgueo('DUXUDUXU', ['G', 'G', 'Em', 'Em', 'C', 'D', 'G', 'G']), // vuelta de 8 compases
     consejo: 'La X es un golpe apagado: apoyá la palma sobre las cuerdas al rasguear.',
   },
 
@@ -128,8 +128,8 @@ const CANCIONES_BASE = [
   },
   {
     id: 'knockin-on-heavens-door', titulo: "Knockin' on Heaven's Door", artista: 'Bob Dylan', bpm: 70, capo: 0,
-    progresion: conRasgueo('D-D-D-D-', ['G', 'D', 'Am', 'G', 'D', 'C', 'G', 'D', 'Am', 'G', 'D', 'C']),
-    consejo: 'Cuatro acordes abiertos y un tempo lento: ideal para practicar los cambios G, D, Am y C.',
+    progresion: conRasgueo('D-D-D-D-', ['G D', 'Am', 'G D', 'C']), // Sol y Re comparten compás
+    consejo: 'Sol y Re duran 2 tiempos cada uno; Am y C, el compás entero. Tempo lento, ideal para practicar los cambios.',
   },
   {
     id: 'zombie', titulo: 'Zombie', artista: 'The Cranberries', bpm: 84, capo: 0,

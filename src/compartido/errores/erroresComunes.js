@@ -4,14 +4,22 @@ import validadores from "../validacion/validadores.js";
 const MENSAJE_SIN_CONEXION = "No se pudo conectar con la base de datos. Intentá de nuevo más tarde.";
 const MENSAJE_ID_INVALIDO = "El ID proporcionado no tiene un formato válido.";
 
+// Cortes y saturación de la base: algunos códigos de red o de Postgres y, otros, solo por el texto
+const CODIGOS_SIN_CONEXION = new Set(["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EPIPE", "57P01", "53300"]);
+const TEXTOS_SIN_CONEXION = /connection terminated|timeout exceeded when trying to connect|max ?clients/i;
+
+const esFalloDeConexion = (error) =>
+    CODIGOS_SIN_CONEXION.has(validadores.obtenerCodigoDb(error)) ||
+    TEXTOS_SIN_CONEXION.test(error.cause?.message ?? error.message ?? "");
+
 // Errores de base de datos que se traducen igual en todos los módulos.
 // Devuelve { codigoEstado, mensajeUsuario } o null si el código no es de los comunes.
 export function traducirErrorDB(error, { mensajeIdInvalido = MENSAJE_ID_INVALIDO } = {}) {
+    if (esFalloDeConexion(error)) {
+        return { codigoEstado: status.SERVICE_UNAVAILABLE, mensajeUsuario: MENSAJE_SIN_CONEXION };
+    }
+
     switch (validadores.obtenerCodigoDb(error)) {
-        case "ECONNREFUSED":
-        case "ENOTFOUND":
-        case "ETIMEDOUT":
-            return { codigoEstado: status.SERVICE_UNAVAILABLE, mensajeUsuario: MENSAJE_SIN_CONEXION };
         case "22P02":
             return { codigoEstado: status.BAD_REQUEST, mensajeUsuario: mensajeIdInvalido };
         case "42703":
@@ -96,6 +104,8 @@ export const ERROR_AL_PROCESAR = {
     codigoEstado: status.INTERNAL_SERVER_ERROR,
     mensajeUsuario: "Hubo un problema al procesar la solicitud. Intentá de nuevo más tarde."
 };
+
+export const caso = (codigoEstado, mensajeUsuario) => ({ codigoEstado, mensajeUsuario });
 
 // Armazón de los mappers de amistades, grupos y rankings.
 // `casos`: texto lanzado -> { codigoEstado, mensajeUsuario }. `traductores`: traducciones compartidas

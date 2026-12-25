@@ -10,6 +10,8 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   // El modo sesión del pooler (puerto 5432) admite pocas conexiones y la base es compartida
   max: 5,
+  // Sin tope, un pedido queda colgado esperando una conexión libre
+  connectionTimeoutMillis: 10_000,
   // Misma excepción de certificado que las migraciones y los seeds (ver clienteScript.js)
   ssl: { ...SSL_SUPABASE },
 });

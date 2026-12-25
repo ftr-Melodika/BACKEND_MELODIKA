@@ -63,6 +63,9 @@ const errorPasajeroDePassword = (error) => {
 const sonCredencialesInvalidas = (error) =>
     error.code === 'invalid_credentials' || error.message === 'Invalid login credentials';
 
+// El mapper necesita el código de Supabase (ej. 'weak_password')
+const errorDeSupabase = (error) => Object.assign(errorConEstado(error.message, error.status), { code: error.code });
+
 // Solo las credenciales inválidas significan "contraseña incorrecta"
 const errorAlConfirmarPassword = (error) => {
     if (sonCredencialesInvalidas(error)) return errorConEstado("Contraseña incorrecta", status.FORBIDDEN);
@@ -176,7 +179,7 @@ class CuentaService {
 
         const { error } = await authRepository.actualizarPassword(cliente, passwordNueva);
         // 'same_password' no es un fallo a medias: la contraseña pedida ya es la de la cuenta
-        if (error && error.code !== 'same_password') throw errorConEstado(error.message, error.status);
+        if (error && error.code !== 'same_password') throw errorDeSupabase(error);
 
         const { error: errorCierre } = await authRepository.cerrarTodasLasSesiones(cliente);
         // La contraseña ya cambió: no se le responde error al usuario, queda anotado
@@ -277,7 +280,7 @@ class CuentaService {
             const cambio = await conLimiteDeTiempo(
                 this._guardarPasswordNueva(accessToken, temporal, passwordNueva), LIMITE_CAMBIAR_PASSWORD_MS, errorCambioSinConfirmar);
             if (cambio.error) {
-                throw errorPasajeroDePassword(cambio.error) ?? errorConEstado(cambio.error.message, cambio.error.status);
+                throw errorPasajeroDePassword(cambio.error) ?? errorDeSupabase(cambio.error);
             }
             usoSesionTemporal = cambio.usoSesionTemporal;
         } catch (error) {

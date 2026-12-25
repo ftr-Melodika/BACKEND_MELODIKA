@@ -35,7 +35,9 @@ En iPhone ya se vieron problemas en el tutorial y no se volvió a confirmar.
 - [ ] 1.13 Soporte → "Ver el tutorial": arranca en Inicio y no pregunta por la guitarra.
 - [ ] 1.14 Modo zurdo en la clase de muestra.
 - [ ] 1.15 Cerrar la app a mitad del tutorial: se vuelve a ofrecer.
-- [ ] 1.16 En modo avión, y con un link de invitación pendiente: no se traba.
+- [ ] 1.16 Sin internet no se tiene que trabar (con la app compilada, no en Expo Go):
+  - **A:** con un perfil nuevo, activá el modo avión justo antes de que abra Inicio. El tutorial tiene que seguir.
+  - **B:** 📱📱 en el perfil 1, Comunidad → Agregar amigo → Compartir link y mandalo al otro celular. Ahí cerrá la app, abrí el link y, en la pantalla de elegir perfil, activá el modo avión y elegí uno. Tiene que mostrar un error con "Reintentar" y cargar al volver internet.
 
 ## 2. Inicio, menú, navegación y diseño 🟡
 
@@ -43,7 +45,7 @@ En iPhone ya se vieron problemas en el tutorial y no se volvió a confirmar.
 - [ ] 2.2 Las tarjetitas de Logros, Progreso y Ranking abren su pantalla, con el texto entero.
 - [ ] 2.3 El aviso de notificaciones aparece solo si hay solicitudes; la campanita está siempre.
 - [ ] 2.4 "Tus grupos": "Los 3 más recientes", sin error. Tocar uno abre el chat; sin grupos, ofrece "Crear grupo".
-- [ ] 2.5 Menú: tocar la foto abre Mi perfil; cada opción abre lo suyo.
+- [ ] 2.5 Menú: tocar la foto abre Mi perfil; cada opción abre lo suyo. 
 - [ ] 2.6 "← Volver" en cada pantalla (uno solo) y en la barra lateral de las clases.
 - [ ] 2.7 🤖 "Atrás" desde Canciones y Afinador lleva a Inicio.
 - [ ] 2.8 Mi perfil: Editar perfil → Guardar vuelve a Mi perfil; "Mis amigos" abre Solicitudes; "Cerrar sesión" (rojo) pide confirmación.
@@ -59,7 +61,7 @@ En iPhone ya se vieron problemas en el tutorial y no se volvió a confirmar.
 ### Reconocimiento
 - [ ] 3.1 Afinador: reconoce las 6 cuerdas.
 - [ ] 3.2 Práctica: avanza tocando bien; no avanza tocando mal ni en silencio.
-- [ ] 3.3 6ª cuerda (gruesa) **arriba** en acordes, notas, quiz, riffs y canciones. Repetir en modo zurdo (espejado).
+- [ ] 3.3 1ª cuerda (Mi agudo) **arriba** y 6ª abajo en acordes, notas, quiz, riffs y canciones. Repetir en modo zurdo (espejado).
 - [ ] 3.4 Fallar 3 veces: aparece un consejo, sin números de traste. Probar **sin callar** la guitarra entre intentos.
 - [ ] 3.5 Cambios de acordes: dos pasadas seguidas sin errores, cada cambio en 3 s o menos; si no, explica por qué vuelve a empezar.
 - [ ] 3.6 Ritmo y riff reconocen los golpes, y el clic del metrónomo no cuenta.

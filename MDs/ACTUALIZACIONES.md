@@ -2,6 +2,15 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora. Lo que falta hacer está en `PENDIENTES.md`.
 
+## 2026-12-24 20:15 · Notas de las pruebas: ritmo de tres canciones y errores del backend
+
+- **Canciones:** Stand By Me, Creep y Knockin' on Heaven's Door tenían mal cuántos compases dura cada acorde. Creep: dos por acorde. Stand By Me: vuelta de 8 (Sol, Sol, Mim, Mim, Do, Re, Sol, Sol). Knockin': Sol y Re comparten compás. Ya cargadas en la base con `npm run seed:canciones` (backup en `backups/`). Los tempos coinciden con lo publicado en internet, salvo Arrancármelo, del que no se encontró fuente.
+- **Base de datos cortada o saturada:** ahora responde 503 "No se pudo conectar con la base de datos…" en vez de un 500 genérico, y un pedido espera una conexión libre 10 s como mucho.
+- **Cambiar o restablecer contraseña débil:** dice que es demasiado fácil de adivinar (400), no "Intentá de nuevo más tarde".
+- **Agregar miembros con datos mal formados:** 400 en vez de 500.
+- **Código repetido:** se unificaron la comprobación de "el perfil no existe" y un helper de los mappers.
+- Sin migración ni cambios de rutas o campos. La parte de la app está en los documentos del frontend.
+
 ## 2026-12-24 17:22 · Documentos ordenados en `MDs/` e informe de pruebas unificado
 
 - Los `.md` de la raíz y de `docs/` pasaron a `MDs/` (los legales, a `MDs/legal/`). En `docs/` quedan `esquema-base.sql` y `borrar-mails-denuncias.gs`. `CLAUDE.md` y las skills no se movieron: dejarían de cargarse.

@@ -5,6 +5,7 @@
 // No importa los services de amistad ni de grupo: ellos dependen de este.
 import BloqueoRepository from '../repositories/bloqueoRepository.js';
 import perfilService from '../../perfil/services/perfilService.js';
+import { exigirPerfilActivo } from '../../perfil/helpers/exigirPerfilActivo.js';
 
 const bloqueoRepository = new BloqueoRepository();
 
@@ -12,10 +13,7 @@ class BloqueoService {
 
     async bloquear(authId, perfilId, otroId) {
         const { cuenta } = await perfilService.validarAccesoPerfil(authId, perfilId);
-        const otro = await perfilService.obtenerPorId(otroId);
-        if (!otro || otro.activo !== true) {
-            throw new Error("El perfil no existe");
-        }
+        const otro = exigirPerfilActivo(await perfilService.obtenerPorId(otroId));
         if (otro.cuentaId === cuenta.id) {
             throw new Error("No podés bloquearte a vos mismo");
         }

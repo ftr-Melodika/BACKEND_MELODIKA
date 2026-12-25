@@ -16,7 +16,12 @@ const SIN_CONEXION = { codigoEstado: status.SERVICE_UNAVAILABLE, mensajeUsuario:
 
 // Fallos pasajeros al confirmar o cambiar la contraseña (cambiarla y eliminar la cuenta).
 // Devuelve { codigoEstado, mensajeUsuario } o null.
+const MENSAJE_PASSWORD_DEBIL = "La contraseña es demasiado fácil de adivinar. Elegí otra.";
+
 function traducirFalloDePassword(error) {
+    if (error.code === "weak_password") {
+        return { codigoEstado: status.BAD_REQUEST, mensajeUsuario: MENSAJE_PASSWORD_DEBIL };
+    }
     if (error.message === MENSAJE_SIN_CONEXION_CUENTAS) return SIN_CONEXION;
     if (error.message === "Demasiados intentos con la contraseña") {
         return { codigoEstado: status.TOO_MANY_REQUESTS, mensajeUsuario: MENSAJE_DEMASIADOS_INTENTOS };
@@ -173,7 +178,7 @@ export function mapRegisterError(error) {
             return { codigoEstado, mensajeUsuario: MENSAJE_EMAIL_REGISTRADO };
         }
         if (error.code === "weak_password") {
-            return { codigoEstado, mensajeUsuario: "La contraseña es demasiado fácil de adivinar. Elegí otra." };
+            return { codigoEstado, mensajeUsuario: MENSAJE_PASSWORD_DEBIL };
         }
         switch (error.message) {
             case "User already registered":
