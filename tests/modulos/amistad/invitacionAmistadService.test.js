@@ -35,7 +35,7 @@ test('obtenerMiInvitacion: si ya hay token activo lo reutiliza con su link', asy
     invitacionFalso.obtenerTokenActivo = async () => 'tokenviejo';
     invitacionFalso.crear = async () => { throw new Error('no debe crear'); };
     const r = await servicio.obtenerMiInvitacion('auth', 'P1');
-    assert.deepEqual(r, { token: 'tokenviejo', url: 'melodika://invitar/tokenviejo' });
+    assert.deepEqual(r, { token: 'tokenviejo', url: 'https://api.melodika.app/invitar/tokenviejo' });
     assert.deepEqual(llamadas[0], ['acceso', 'auth', 'P1']);
 });
 
@@ -44,7 +44,7 @@ test('obtenerMiInvitacion: si no hay token crea uno de 22 caracteres url-safe', 
     invitacionFalso.crear = async (perfilId, token) => { llamadas.push(['crear', perfilId, token]); return token; };
     const r = await servicio.obtenerMiInvitacion('auth', 'P1');
     assert.match(r.token, /^[A-Za-z0-9_-]{22}$/);
-    assert.equal(r.url, `melodika://invitar/${r.token}`);
+    assert.equal(r.url, `https://api.melodika.app/invitar/${r.token}`);
     assert.deepEqual(llamadas.at(-1), ['crear', 'P1', r.token]);
 });
 
@@ -67,7 +67,7 @@ test('regenerarInvitacion: reemplaza por un token nuevo y distinto cada vez', as
     const a = await servicio.regenerarInvitacion('auth', 'P1');
     const b = await servicio.regenerarInvitacion('auth', 'P1');
     assert.notEqual(a.token, b.token);
-    assert.equal(a.url, `melodika://invitar/${a.token}`);
+    assert.equal(a.url, `https://api.melodika.app/invitar/${a.token}`);
     assert.equal(llamadas.filter(l => l[0] === 'reemplazar')[0][1], 'P1');
 });
 

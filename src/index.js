@@ -14,6 +14,7 @@ import cursoController from "./modulos/curso/controllers/cursoController.js";
 import moderacionController from "./modulos/moderacion/controllers/moderacionController.js";
 import cancionController from "./modulos/cancion/controllers/cancionController.js";
 import paginaController from "./modulos/cuenta/controllers/paginaController.js";
+import paginaInvitacionController from "./modulos/amistad/controllers/paginaInvitacionController.js";
 import { programarPurgaDenuncias } from "./modulos/moderacion/services/purgaDenuncias.js";
 import { errorHandler } from "./compartido/middlewares/errorHandler.js";
 import { opcionesCors } from "./compartido/configCors.js";
@@ -38,6 +39,7 @@ app.use("/api/perfiles", perfilController);
 app.use("/api/cursos", cursoController);
 app.use("/api/canciones", cancionController);
 app.use(paginaController);
+app.use(paginaInvitacionController);
 
 app.get('/', (req, res) => {
     res.send('Hello World!');

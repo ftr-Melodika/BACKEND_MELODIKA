@@ -9,7 +9,7 @@ Las de la app (mástil, aprender canciones, diseño, afinador, campanita) están
 - Duplicados chicos sin unificar: las reglas de la foto (perfil no acepta webp y grupo sí: ¿deben aceptar lo mismo?) y los códigos de Postgres sueltos.
 
 ## Antes de publicar en Render
-- **Recordárselo al usuario cuando diga que se está publicando (lo pidió el 24/12):** el link de invitación `melodika://` no abre desde WhatsApp ni Google. Con el dominio publicado, hace falta una página que reenvíe a la app.
+- **Link de invitación:** con el backend publicado, compartirlo por WhatsApp desde la app, tocarlo en un celular con Melodika instalada y ver que se abra la invitación. Probarlo en Android y en iPhone.
 - Correr la migración `024_lecciones_pendientes.sql` en la base, si todavía no se corrió (`npm run migrar -- 024_lecciones_pendientes.sql`). Sin ella, completar u omitir una lección falla.
 - Cargar en Render las variables del `.env`: `SUPABASE_SERVICE_KEY` (nueva desde el 15/12), `SMTP_USER`, `SMTP_PASS` y, si los recibe otra casilla, `MAIL_DESTINO` (`MDs/despliegue.md`).
 - Mails de denuncias y consultas (el código ya está): crear una contraseña de aplicación en el Gmail que envía (https://myaccount.google.com/apppasswords, pide verificación en dos pasos) y hacer una denuncia de prueba para ver que llegue.

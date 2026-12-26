@@ -2,6 +2,13 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora. Lo que falta hacer está en `PENDIENTES.md`.
 
+## 2026-12-26 01:24 · Publicación, punto 7: el link de invitación se puede tocar en WhatsApp
+
+- `GET` y `POST` de `/api/perfiles/:id/invitacion` devuelven en `url` un link `https://api.melodika.app/invitar/<token>` (antes, `melodika://invitar/<token>`). El campo es el mismo y los tokens ya creados siguen sirviendo.
+- Página nueva `/invitar/:token`: muestra "Te invitaron a Melodika" y un botón que abre la app. No consulta la base ni dice quién invita: eso se ve adentro de la app.
+- `enviarPaginaConCodigo` pasó de `paginaController.js` a `src/compartido/enviarPagina.js`, porque ahora la usan dos módulos.
+- Sin migración ni cambios en el frontend: la app muestra el link que manda el backend, y los `melodika://` compartidos antes siguen abriendo.
+
 ## 2026-12-25 · Publicación, punto 6 (parte del backend): aceptación de los términos
 
 - `GET /api/cuentas/terminos` devuelve `{ aceptados, versionVigente, aceptadosEn }`. `POST /api/cuentas/terminos` con `{ version }` la guarda; con una versión vieja responde 409.
