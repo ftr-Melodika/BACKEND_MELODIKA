@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <!-- Lo que muestra WhatsApp al pegar el link -->
+    <meta property="og:title" content="Te invitaron a Melodika">
+    <meta property="og:description" content="Abrí la invitación para sumar a tu amigo en la app.">
+    <title>Melodika · Invitación</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+            background: linear-gradient(160deg, #4f54c8, #715ab6); color: #fff; font-family: system-ui, sans-serif;
+        }
+        main {
+            width: 100%; max-width: 420px; padding: 24px; border-radius: 25px; text-align: center;
+            background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        h1 { font-family: Georgia, serif; font-size: 26px; margin: 0 0 12px; }
+        p { margin: 0 0 20px; }
+        #abrir {
+            display: block; width: 100%; min-height: 48px; padding: 14px 20px; border-radius: 30px;
+            background: #b28cff; color: #fff; font-size: 16px; font-weight: bold; text-decoration: none;
+        }
+        #ayuda { margin: 20px 0 0; font-size: 14px; }
+        #mensaje { margin: 0; color: #ffb3bd; }
+        a { color: #fff; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Te invitaron a Melodika</h1>
+        <div id="invitacion" hidden>
+            <p>Abrí la app para ver quién te invita y sumarlo a tus amigos.</p>
+            <!-- Se abre con un botón y no solo: varios navegadores frenan el paso a una app si nadie tocó nada -->
+            <a id="abrir" href="/">Abrir en Melodika</a>
+            <p id="ayuda">¿No pasa nada al tocar el botón? Abrí este link desde un celular que tenga <a href="https://melodika.app">Melodika</a> instalada.</p>
+        </div>
+        <p id="mensaje" role="alert"></p>
+    </main>
+    <script>
+        const MENSAJE_LINK_INVALIDO = "Este link de invitación no es válido. Pedile a tu amigo que te mande uno nuevo.";
+        // El mismo formato que controla el backend (validarDatosAmistad.js): 22 caracteres base64url
+        const FORMATO_LINK = /^\/invitar\/([A-Za-z0-9_-]{22})\/?$/;
+
+        const token = window.location.pathname.match(FORMATO_LINK)?.[1];
+
+        if (token) {
+            document.getElementById("abrir").href = `melodika://invitar/${token}`;
+            document.getElementById("invitacion").hidden = false;
+        } else {
+            document.getElementById("mensaje").textContent = MENSAJE_LINK_INVALIDO;
+        }
+    </script>
+</body>
+</html>

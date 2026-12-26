@@ -12,7 +12,8 @@ const invitacionRepository = new InvitacionAmistadRepository();
 const amistadRepository = new AmistadRepository();
 
 const BYTES_TOKEN = 16; // 16 bytes en base64url = 22 caracteres
-const PREFIJO_LINK = 'melodika://invitar/';
+// Con https se puede tocar en WhatsApp. Abre la página de paginaInvitacionController, que pasa a la app
+const PREFIJO_LINK = 'https://api.melodika.app/invitar/';
 
 const generarToken = () => randomBytes(BYTES_TOKEN).toString('base64url');
 
