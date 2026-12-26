@@ -1,4 +1,4 @@
-import { mapLoginError, mapRegisterError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRecuperarPasswordError, mapRestablecerPasswordError, mapConfirmarEmailError, mapConfirmarEliminacionError } from "../../modulos/cuenta/errores/cuentaErrores.js";
+import { mapLoginError, mapRegisterError, mapEliminarCuentaError, mapCambiarPasswordError, mapRefrescarError, mapRecuperarPasswordError, mapRestablecerPasswordError, mapConfirmarEmailError, mapConfirmarEliminacionError, mapTerminosError } from "../../modulos/cuenta/errores/cuentaErrores.js";
 import { mapCursoError } from "../../modulos/curso/errores/cursoErrores.js";
 import { mapPerfilError } from "../../modulos/perfil/errores/perfilErrores.js";
 import { mapAmistadError } from "../../modulos/amistad/errores/amistadErrores.js";
@@ -22,6 +22,7 @@ const resolveErrorMapper = (req) => {
     if (path.includes("/login")) return mapLoginError;
     if (path.includes("/registrar")) return mapRegisterError;
     if (path.startsWith("/api/cuentas/refresh")) return mapRefrescarError;
+    if (path.startsWith("/api/cuentas/terminos")) return mapTerminosError;
     if (path.startsWith("/api/cuentas/password/recuperar")) return mapRecuperarPasswordError;
     if (path.startsWith("/api/cuentas/password/restablecer")) return mapRestablecerPasswordError;
     // Mismo caso que pedir la recuperación: solo falla si no se pudo mandar el correo

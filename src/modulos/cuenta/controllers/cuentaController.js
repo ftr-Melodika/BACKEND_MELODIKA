@@ -1,6 +1,8 @@
 import status from "http-status-codes";
 import { Router } from "express";
 import CuentaService from "../services/cuentaService.js";
+import TerminosService from "../services/terminosService.js";
+import validarDatosTerminos from "../validadores/validarDatosTerminos.js";
 import validarRegistro from "../validadores/validarDatosRegistro.js";
 import validarLogin from "../validadores/validarDatosLogin.js";
 import validarRefreshToken from "../validadores/validarDatosRefresh.js";
@@ -16,6 +18,7 @@ import { catchAsync } from "../../../compartido/catchAsync.js";
 
 const router = Router();
 const cuentaService = new CuentaService();
+const terminosService = new TerminosService();
 
 // La misma respuesta exista o no la cuenta, para no revelar qué emails están registrados
 const MENSAJE_RECUPERACION_PEDIDA = "Si hay una cuenta con ese email, te mandamos un enlace para cambiar la contraseña. Revisá también el spam.";
@@ -58,6 +61,34 @@ router.get("/yo", verificarToken, catchAsync(async (req, res) => {
         data: {
             cuenta: aCuentaPublica(req.user)
         }
+    });
+}));
+
+router.get("/terminos", verificarToken, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Saber si la cuenta aceptó la versión vigente de los términos' */
+    const estado = await terminosService.obtenerEstado(req.user.id);
+
+    res.status(status.OK).json({
+        success: true,
+        message: "Estado de los términos obtenido correctamente.",
+        data: estado
+    });
+}));
+
+router.post("/terminos", verificarToken, validarDatosTerminos, catchAsync(async (req, res) => {
+    /* #swagger.tags = ['Cuentas']
+       #swagger.summary = 'Aceptar los términos (con la versión que dio GET /terminos)'
+       #swagger.requestBody = {
+           required: true,
+           content: { "application/json": { schema: { type: "object", properties: { version: { type: "string" } } } } }
+       } */
+    const estado = await terminosService.aceptar(req.user.id, req.body.version);
+
+    res.status(status.OK).json({
+        success: true,
+        message: "Términos aceptados correctamente.",
+        data: estado
     });
 }));
 

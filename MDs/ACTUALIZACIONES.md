@@ -2,6 +2,18 @@
 
 Lo más nuevo va arriba. Cada entrada lleva fecha y hora. Lo que falta hacer está en `PENDIENTES.md`.
 
+## 2026-12-25 · Publicación, punto 6 (parte del backend): aceptación de los términos
+
+- `GET /api/cuentas/terminos` devuelve `{ aceptados, versionVigente, aceptadosEn }`. `POST /api/cuentas/terminos` con `{ version }` la guarda; con una versión vieja responde 409.
+- La versión vigente es `VERSION_TERMINOS` (`cuenta/services/terminosService.js`): al cambiar el texto publicado, actualizarla.
+- Migración `025_aceptacion_terminos.sql` ya aplicada en la base (25 dic).
+- La app ya la pide antes de elegir o crear perfil, también a las cuentas existentes (falta probarlo en el celular). El resto de las rutas no cambia.
+
+## 2026-12-25 · Publicación, punto 11: documentación de la API cerrada en producción
+
+- `/api-docs` solo se muestra fuera de producción. Con `NODE_ENV=production` (ya viene en `render.yaml`) responde 404. En la compu sigue igual.
+- Sin migración ni cambios en el frontend.
+
 ## 2026-12-24 20:15 · Notas de las pruebas: ritmo de tres canciones y errores del backend
 
 - **Canciones:** Stand By Me, Creep y Knockin' on Heaven's Door tenían mal cuántos compases dura cada acorde. Creep: dos por acorde. Stand By Me: vuelta de 8 (Sol, Sol, Mim, Mim, Do, Re, Sol, Sol). Knockin': Sol y Re comparten compás. Ya cargadas en la base con `npm run seed:canciones` (backup en `backups/`). Los tempos coinciden con lo publicado en internet, salvo Arrancármelo, del que no se encontró fuente.

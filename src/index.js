@@ -17,6 +17,7 @@ import paginaController from "./modulos/cuenta/controllers/paginaController.js";
 import { programarPurgaDenuncias } from "./modulos/moderacion/services/purgaDenuncias.js";
 import { errorHandler } from "./compartido/middlewares/errorHandler.js";
 import { opcionesCors } from "./compartido/configCors.js";
+import { documentacionHabilitada, RUTA_DOCUMENTACION } from "./compartido/configDocumentacion.js";
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -42,8 +43,11 @@ app.get('/', (req, res) => {
     res.send('Hello World!');
 });
 
-const swaggerDocument = JSON.parse(fs.readFileSync('./swagger-output.json', 'utf-8'));
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+// En producción la ruta no existe y cae en el 404 de abajo
+if (documentacionHabilitada()) {
+    const swaggerDocument = JSON.parse(fs.readFileSync('./swagger-output.json', 'utf-8'));
+    app.use(RUTA_DOCUMENTACION, swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+}
 
 // Cualquier ruta que no exista responde en JSON, como el resto de la API
 app.use((req, res) => {

@@ -14,6 +14,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: NODE_ENV           # en producción no se muestra /api-docs
+        value: production
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_URL

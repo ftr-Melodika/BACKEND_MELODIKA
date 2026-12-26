@@ -14,6 +14,8 @@ export const MENSAJES_ERROR_DB = {
     ELIMINAR_CUENTA: "No se pudo eliminar la cuenta en la base de datos",
     SOLICITUD_ELIMINACION: "No se pudo registrar o revisar el pedido de eliminación de la cuenta",
     BUSCAR_CUENTA_AUTH: "Error al conectar con la base de datos",
+    BUSCAR_TERMINOS: "No se pudo leer la aceptación de los términos en la base de datos",
+    ACEPTAR_TERMINOS: "No se pudo guardar la aceptación de los términos en la base de datos",
     OBTENER_CURSOS: "Error al obtener cursos de la base de datos",
     OBTENER_EJERCICIOS: "Error al obtener ejercicios de la base de datos",
     OBTENER_TODOS_EJERCICIOS: "Error al obtener ejercicios de la base de datos",

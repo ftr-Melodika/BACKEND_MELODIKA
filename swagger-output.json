@@ -62,6 +62,47 @@
         }
       }
     },
+    "/api/cuentas/terminos": {
+      "get": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Saber si la cuenta aceptó la versión vigente de los términos",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Aceptar los términos (con la versión que dio GET /terminos)",
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cuentas/yo/password": {
       "put": {
         "tags": [

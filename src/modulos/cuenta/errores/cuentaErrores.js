@@ -103,6 +103,20 @@ export function mapCambiarPasswordError(error) {
     }
 }
 
+export function mapTerminosError(error) {
+    const traducido = traducirErrorDB(error);
+    if (traducido) return traducido;
+
+    switch (error.message) {
+        case "Los términos cambiaron":
+            return { codigoEstado: status.CONFLICT, mensajeUsuario: "Los términos cambiaron. Volvé a leerlos y aceptalos." };
+        case "Cuenta no encontrada":
+            return { codigoEstado: status.NOT_FOUND, mensajeUsuario: "No encontramos tu cuenta." };
+        default:
+            return { codigoEstado: error.status || status.INTERNAL_SERVER_ERROR, mensajeUsuario: "No pudimos registrar los términos. Intentá de nuevo más tarde." };
+    }
+}
+
 // El service solo lanza cuando no pudo llegar a Supabase; el resto es un fallo inesperado.
 export function mapRecuperarPasswordError(error) {
     return {

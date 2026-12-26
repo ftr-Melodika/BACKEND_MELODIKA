@@ -18,7 +18,9 @@ El backend corre en Render como un servicio web siempre prendido, con HTTPS y el
    | `SMTP_USER`, `SMTP_PASS`, `MAIL_DESTINO` | Las del mail de consultas |
 
    `PORT` no hace falta: Render lo pone solo y el backend ya lo lee.
-5. Confirmar. Cuando termine, abrir `https://melodika-api.onrender.com/` y tiene que decir "Hello World!".
+5. Confirmar. Cuando termine, abrir `https://melodika-api.onrender.com/` y tiene que decir "Hello World!". `https://melodika-api.onrender.com/api-docs` tiene que responder "Ruta no encontrada.": la documentación solo existe en desarrollo (`NODE_ENV`, ya viene en `render.yaml`).
+
+Antes de publicar, la base tiene que tener aplicadas todas las migraciones, incluida `025_aceptacion_terminos.sql`.
 
 ## Dominio propio: api.melodika.app
 
@@ -71,7 +73,7 @@ Se configura una sola vez en los paneles. No hay variables nuevas en el backend.
 
 ### Prueba de punta a punta
 
-1. Pedir la recuperación desde la app (o `POST /api/cuentas/password/recuperar` en `/api-docs`) con una cuenta de prueba, y tenerla abierta en la app.
+1. Pedir la recuperación desde la app (o `POST /api/cuentas/password/recuperar` desde el `/api-docs` local) con una cuenta de prueba, y tenerla abierta en la app.
 2. Abrir el enlace del correo y elegir una contraseña distinta.
 3. El login con la nueva funciona y con la anterior no.
 4. La app que estaba abierta vuelve al login.
